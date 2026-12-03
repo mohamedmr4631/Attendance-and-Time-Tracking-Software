@@ -26,7 +26,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white border border-amber-700"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-[2px] bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 px-3.5 py-2 text-xs font-semibold dark:text-amber-300 border dark:border-amber-500/40 backdrop-blur-sm"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>وضع عدم الاتصال — يتم استخدام البيانات المخزنة مؤقتاً</span>

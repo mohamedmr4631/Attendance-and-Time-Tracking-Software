@@ -49,22 +49,22 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6" dir="rtl">
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-xl p-8">
-            <div className="flex items-center gap-3 text-red-700 mb-4">
+        <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0c0c0e] text-slate-900 dark:text-[#edeff2] flex items-center justify-center p-6" dir="rtl">
+          <div className="w-full max-w-lg bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] p-8">
+            <div className="flex items-center gap-3 text-red-600 dark:text-red-400 mb-4">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h1 className="text-lg font-bold">تعذر متابعة الجلسة</h1>
             </div>
-            <p className="text-sm text-slate-700 leading-relaxed mb-4">{this.state.message}</p>
+            <p className="text-sm text-slate-600 dark:text-[#edeff2]/80 leading-relaxed mb-4">{this.state.message}</p>
             {this.state.details && (
-              <pre className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-600 overflow-x-auto mb-6 text-left" dir="ltr">
+              <pre className="bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] p-3 text-xs font-mono text-slate-600 dark:text-[#edeff2]/70 overflow-x-auto mb-6 text-left" dir="ltr">
                 {this.state.details}
               </pre>
             )}
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#3b82f6] hover:bg-[#2563eb] text-white text-sm font-semibold rounded-[2px] transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
               <span>إعادة تحميل النظام</span>

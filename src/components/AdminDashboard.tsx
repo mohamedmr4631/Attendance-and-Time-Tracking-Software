@@ -1934,1041 +1934,495 @@ export function AdminDashboard({
     !branchSettings.allowedIp ||
     (currentIp && currentIp.trim() === branchSettings.allowedIp.trim());
 
+  const totalPendingCount =
+    pendingBreakRequests.length + pendingAttendanceRequests.length;
+
   return (
-    <div dir="rtl" className="space-y-6 text-slate-900">
-      {/* بطاقات الإحصاء اللحظية */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>إجمالي الموظفين</span>
-            <Users className="h-4 w-4 text-[#3292a6]" />
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-slate-900">{stats.total}</div>
-        </div>
+    <div
+      dir="rtl"
+      className="flex-1 grid grid-cols-1 xl:grid-cols-[320px_1fr_340px] xl:h-[calc(100vh-4rem-2.75rem)] xl:overflow-hidden text-slate-900 dark:text-[#edeff2]"
+    >
+      {/* Right Pane (1st column in RTL): Setup & Config (إدارة النظام) */}
+      <section className="overflow-y-auto border-b xl:border-b-0 xl:border-l border-slate-200 dark:border-[#edeff2]/[0.08] p-5 space-y-4">
+        <h2 className="font-display text-base font-bold text-[#2563eb] dark:text-[#3b82f6] flex items-center gap-2">
+          <Shield className="w-4 h-4 shrink-0" />
+          <span>إدارة النظام</span>
+        </h2>
 
-        <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-          <div className="text-xs font-semibold text-emerald-700">على رأس العمل</div>
-          <div className="mt-2 text-2xl font-extrabold text-emerald-700">{stats.working}</div>
-        </div>
-
-        <div className="rounded-2xl border border-amber-100 bg-white p-4 shadow-sm">
-          <div className="text-xs font-semibold text-amber-700">في بريك</div>
-          <div className="mt-2 text-2xl font-extrabold text-amber-700">{stats.onBreak}</div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-semibold text-slate-500">خارج الدوام</div>
-          <div className="mt-2 text-2xl font-extrabold text-slate-700">{stats.out}</div>
-        </div>
-      </div>
-
-      {/* تنبيهات تجاوز البريك أو الغياب */}
-      {(breakOverageEmployees.length > 0 || absentEmployees.length > 0) && (
-        <div className="space-y-2.5">
-          {breakOverageEmployees.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
-                <span>
-                  تنبيه تجاوز مدة البريك المسموحة ({breakOverageEmployees.length}):{' '}
-                  {breakOverageEmployees
-                    .map((e) => {
-                      const over = employeeInsightsMap.get(e.id)?.breakOverageMinutes ?? 0;
-                      return `${e.name} (+${over} د)`;
-                    })
-                    .join('، ')}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {absentEmployees.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-950">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-rose-700 shrink-0" />
-                <span>
-                  موظفون لم يسجلوا دخولاً بعد انتهاء فترة السماح اليوم ({absentEmployees.length}):{' '}
-                  {absentEmployees.map((e) => e.name).join('، ')}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* طلبات البريك المعلقة */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Coffee className="h-5 w-5 text-[#3292a6]" />
-            <span>طلبات البريك المعلقة ({pendingBreakRequests.length})</span>
-          </h2>
-        </div>
-
-        {requestFeedback && (
-          <div
-            className={`mb-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              requestFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
-          >
-            {requestFeedback.text}
-          </div>
-        )}
-
-        {pendingBreakRequests.length === 0 ? (
-          <p className="text-sm text-slate-500">لا توجد طلبات بريك بانتظار الاعتماد حالياً.</p>
-        ) : (
-          <div className="space-y-2.5">
-            {pendingBreakRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f2eadc] bg-[#fcfaf5] p-3.5"
-              >
-                <div>
-                  <div className="text-sm font-bold text-slate-900">{req.employeeName}</div>
-                  <div className="text-xs text-slate-500">
-                    {req.reason ? `السبب: ${req.reason}` : 'طلب بريك اعتيادي'}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busyRequestId === req.id}
-                    onClick={() => void handleReviewBreakRequest(req, 'approved')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#3292a6] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
-                  >
-                    <Check className="h-4 w-4" />
-                    <span>موافقة</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyRequestId === req.id}
-                    onClick={() => void handleReviewBreakRequest(req, 'rejected')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
-                  >
-                    <X className="h-4 w-4" />
-                    <span>رفض</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* طلبات تعديل السجل المنسي والاستئذان والإجازات */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <FileCheck2 className="h-5 w-5 text-[#3292a6]" />
-            <span>
-              طلبات تعديل السجل المنسي والاستئذان والإجازات ({pendingAttendanceRequests.length})
+        {/* Card 1: إدارة الفروع والشيفتات والنطاق الجغرافي */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-3 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55 flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
+              <span>
+                {editingBranch
+                  ? `تعديل فرع: ${editingBranch.name}`
+                  : `إضافة فرع جديد (${branches.length})`}
+              </span>
             </span>
-          </h2>
-        </div>
-
-        {attRequestFeedback && (
-          <div
-            className={`mb-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              attRequestFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
-          >
-            {attRequestFeedback.text}
-          </div>
-        )}
-
-        {pendingAttendanceRequests.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            لا توجد طلبات تعديل سجل أو استئذان أو إجازة قيد المراجعة حالياً.
-          </p>
-        ) : (
-          <div className="space-y-2.5">
-            {pendingAttendanceRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f2eadc] bg-[#fcfaf5] p-3.5"
-              >
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">
-                    <span>{req.employeeName}</span>
-                    <span className="rounded-lg bg-[#e9f7fd] px-2 py-0.5 text-xs text-[#1e606e]">
-                      {getAttendanceRequestTypeLabelAr(req.type)}
-                    </span>
-                    <span className="font-mono text-xs text-slate-600" dir="ltr">
-                      {req.targetDate} {req.targetTime || ''}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-600">السبب: {req.reason}</div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busyAttReqId === req.id}
-                    onClick={() => void handleReviewAttendanceRequest(req, 'approved')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#3292a6] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
-                  >
-                    <Check className="h-4 w-4" />
-                    <span>اعتماد</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAttReqId === req.id}
-                    onClick={() => void handleReviewAttendanceRequest(req, 'rejected')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
-                  >
-                    <X className="h-4 w-4" />
-                    <span>رفض</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* إدارة الفروع والشيفتات والموقع الجغرافي */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Building2 className="h-5 w-5 text-[#3292a6]" />
-            <span>إدارة الفروع والشيفتات والنطاق الجغرافي ({branches.length})</span>
-          </h2>
-          {editingBranch && (
-            <button
-              type="button"
-              onClick={resetBranchEditor}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-            >
-              إلغاء التعديل وإنشاء فرع جديد
-            </button>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-sky-100 bg-[#f8fcff] p-4 space-y-4">
-          <div className="text-xs font-extrabold text-[#1e606e]">
-            {editingBranch ? `تعديل فرع: ${editingBranch.name}` : 'إضافة فرع جديد وإعداداته'}
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                اسم الفرع
-              </label>
-              <input
-                type="text"
-                value={brName}
-                onChange={(e) => setBrName(e.target.value)}
-                placeholder="مثال: فرع الرياض الرئيسي"
-                className="w-full rounded-xl border border-sky-100 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                IP الشبكة للفرع (اختياري)
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  value={brAllowedIp}
-                  onChange={(e) => setBrAllowedIp(e.target.value)}
-                  placeholder="اتركه فارغاً لأي شبكة"
-                  dir="ltr"
-                  className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-                />
-                {currentIp && (
-                  <button
-                    type="button"
-                    onClick={() => setBrAllowedIp(currentIp)}
-                    title="استخدام IP الحالي"
-                    className="shrink-0 rounded-xl border border-sky-200 bg-[#e9f7fd] px-2.5 text-[11px] font-bold text-[#1e606e] hover:bg-[#d7f0fb]"
-                  >
-                    IP الحالي
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                بداية الدوام الافتراضية
-              </label>
-              <input
-                type="time"
-                value={brShiftStart}
-                onChange={(e) => setBrShiftStart(e.target.value)}
-                className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                حد البريك المسموح (دقائق)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={240}
-                value={brMaxBreakMinutes}
-                onChange={(e) => setBrMaxBreakMinutes(e.target.value)}
-                className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                ساعات العمل اليومية
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={24}
-                step={0.5}
-                value={brTargetDailyHours}
-                onChange={(e) => setBrTargetDailyHours(e.target.value)}
-                className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">
-                فترة السماح للتأخير (دقائق)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={240}
-                value={brGraceMinutes}
-                onChange={(e) => setBrGraceMinutes(e.target.value)}
-                className="w-full rounded-xl border border-sky-100 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-              />
-            </div>
-          </div>
-
-          {/* إعداد الموقع الجغرافي GPS للفرع */}
-          <div className="rounded-xl border border-sky-100 bg-white p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={brGeoEnabled}
-                  onChange={(e) => setBrGeoEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-[#3292a6]"
-                />
-                <MapPin className="h-4 w-4 text-[#3292a6]" />
-                <span>تفعيل قفل الموقع الجغرافي (GPS Geofence) لهذا الفرع</span>
-              </label>
-
+            {editingBranch && (
               <button
                 type="button"
-                disabled={capturingBranchGps}
-                onClick={() => void handleCaptureBranchGps()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-[#e9f7fd] px-3 py-2 text-xs font-bold text-[#1e606e] hover:bg-[#d7f0fb] disabled:opacity-50"
+                onClick={resetBranchEditor}
+                className="text-[11px] font-semibold text-[#2563eb] dark:text-[#3b82f6] hover:underline"
               >
-                <Crosshair className="h-3.5 w-3.5" />
-                <span>
-                  {capturingBranchGps ? 'جاري تحديد الموقع...' : 'التقاط موقعي الحالي (GPS)'}
-                </span>
+                إلغاء التعديل
               </button>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={brName}
+              onChange={(e) => setBrName(e.target.value)}
+              placeholder="اسم الفرع (مثال: الفرع الرئيسي)"
+              className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
+            />
+
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={brAllowedIp}
+                onChange={(e) => setBrAllowedIp(e.target.value)}
+                placeholder="IP الفرع (اختياري)"
+                dir="ltr"
+                className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
+              />
+              {currentIp && (
+                <button
+                  type="button"
+                  onClick={() => setBrAllowedIp(currentIp)}
+                  className="shrink-0 bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] px-2.5 text-[11px] font-semibold whitespace-nowrap"
+                >
+                  IP الحالي
+                </button>
+              )}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  خط العرض (Latitude)
+                <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                  بداية الدوام
                 </label>
+                <input
+                  type="time"
+                  value={brShiftStart}
+                  onChange={(e) => setBrShiftStart(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                  سماح التأخير (د)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={brGraceMinutes}
+                  onChange={(e) => setBrGraceMinutes(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                  حد البريك (د)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={240}
+                  value={brMaxBreakMinutes}
+                  onChange={(e) => setBrMaxBreakMinutes(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                  ساعات العمل
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  step={0.5}
+                  value={brTargetDailyHours}
+                  onChange={(e) => setBrTargetDailyHours(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* GPS Settings */}
+            <div className="pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-[#edeff2]/85 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={brGeoEnabled}
+                    onChange={(e) => setBrGeoEnabled(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#3b82f6]"
+                  />
+                  <MapPin className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
+                  <span>قفل الموقع (GPS)</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={capturingBranchGps}
+                  onClick={() => void handleCaptureBranchGps()}
+                  className="inline-flex items-center gap-1 bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] px-2 py-1 text-[10px] font-semibold disabled:opacity-50"
+                >
+                  <Crosshair className="w-3 h-3" />
+                  <span>{capturingBranchGps ? 'جاري التحديد...' : 'التقاط GPS'}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
                 <input
                   type="number"
                   step="any"
                   value={brLat}
                   onChange={(e) => setBrLat(e.target.value)}
-                  placeholder="24.713600"
+                  placeholder="Lat"
                   dir="ltr"
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  خط الطول (Longitude)
-                </label>
                 <input
                   type="number"
                   step="any"
                   value={brLng}
                   onChange={(e) => setBrLng(e.target.value)}
-                  placeholder="46.675300"
+                  placeholder="Lng"
                   dir="ltr"
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  نصف قطر النطاق المسموح (متر)
-                </label>
                 <input
                   type="number"
                   min={10}
                   max={5000}
                   value={brRadiusMeters}
                   onChange={(e) => setBrRadiusMeters(e.target.value)}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  placeholder="النطاق م"
+                  title="نصف قطر النطاق بالمتر"
+                  className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
             </div>
-          </div>
 
-          {/* إدارة شيفتات الفرع */}
-          <div className="rounded-xl border border-sky-100 bg-white p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold text-slate-800">
-                الشيفتات الخاصة بالفرع ({brShifts.length})
-              </span>
-              <span className="text-[11px] text-slate-500">
-                حدّد كل شيفت من الساعة كم إلى الساعة كم
-              </span>
-            </div>
-
-            {brShifts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {brShifts.map((sh) => (
-                  <div
-                    key={sh.id}
-                    className="inline-flex items-center gap-2 rounded-xl border border-sky-100 bg-[#fcfaf5] px-3 py-1.5 text-xs"
-                  >
-                    <span className="font-bold text-slate-800">{sh.name}</span>
-                    <span className="font-mono text-slate-600" dir="ltr">
-                      {sh.startTime}–{sh.endTime}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveShift(sh.id)}
-                      aria-label={`حذف ${sh.name}`}
-                      className="rounded p-0.5 text-rose-600 hover:bg-rose-50"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+            {/* Shifts Builder */}
+            <div className="pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08] space-y-2">
+              <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
+                الشيفتات ({brShifts.length})
               </div>
-            )}
+              {brShifts.length > 0 && (
+                <div className="space-y-1">
+                  {brShifts.map((sh) => (
+                    <div
+                      key={sh.id}
+                      className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.06] rounded-[2px] px-2 py-1 text-[11px]"
+                    >
+                      <span className="truncate font-semibold text-slate-900 dark:text-[#edeff2]">
+                        {sh.name}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-slate-500 dark:text-[#edeff2]/65" dir="ltr">
+                          {sh.startTime}–{sh.endTime}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveShift(sh.id)}
+                          aria-label={`حذف ${sh.name}`}
+                          className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-            <div className="grid gap-2 sm:grid-cols-12 items-end">
-              <div className="sm:col-span-5">
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  اسم الشيفت
-                </label>
+              <div className="grid grid-cols-12 gap-1.5 items-center">
                 <input
                   type="text"
                   value={draftShiftName}
                   onChange={(e) => setDraftShiftName(e.target.value)}
-                  placeholder="مثال: الشيفت المسائي"
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  placeholder="شيفت جديد"
+                  className="col-span-5 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
                 />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  من الساعة
-                </label>
                 <input
                   type="time"
                   value={draftShiftStart}
                   onChange={(e) => setDraftShiftStart(e.target.value)}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="col-span-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-1 py-1.5 text-[10px] font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  إلى الساعة
-                </label>
                 <input
                   type="time"
                   value={draftShiftEnd}
                   onChange={(e) => setDraftShiftEnd(e.target.value)}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="col-span-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-1 py-1.5 text-[10px] font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
-              </div>
-              <div className="sm:col-span-2">
                 <button
                   type="button"
                   onClick={handleAddDraftShift}
-                  className="w-full min-h-[40px] inline-flex items-center justify-center gap-1 rounded-xl border border-sky-200 bg-[#e9f7fd] px-3 py-2 text-xs font-bold text-[#1e606e] hover:bg-[#d7f0fb]"
+                  aria-label="إضافة شيفت"
+                  className="col-span-1 h-7 flex items-center justify-center bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px]"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>إضافة شيفت</span>
+                  <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={savingBranch}
               onClick={() => void handleSaveBranch()}
-              className="min-h-[42px] rounded-xl bg-[#3292a6] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
+              className="w-full bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-50 text-white py-2 px-3 rounded-[2px] text-xs font-semibold transition-colors"
             >
               {savingBranch
                 ? 'جاري الحفظ...'
                 : editingBranch
                   ? 'حفظ تعديلات الفرع'
-                  : 'إضافة الفرع وحفظ الإعدادات'}
+                  : 'حفظ إعدادات الفرع'}
             </button>
-          </div>
-        </div>
 
-        {branchFeedback && (
-          <div
-            className={`mt-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              branchFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
-          >
-            {branchFeedback.text}
-          </div>
-        )}
-
-        {/* قائمة الفروع المسجلة */}
-        {branches.length > 0 && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {branches.map((br) => (
+            {branchFeedback && (
               <div
-                key={br.id}
-                className="rounded-xl border border-sky-100 bg-[#fcfaf5] p-3.5 flex flex-col justify-between gap-3"
+                className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                  branchFeedback.ok
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                    : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+                }`}
               >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold text-slate-900">
-                      {br.name}
-                    </span>
-                    <span className="rounded-lg bg-[#e9f7fd] px-2 py-0.5 text-[11px] font-bold text-[#1e606e]">
-                      {br.geoEnabled
-                        ? `GPS مفعّل (${br.radiusMeters}م)`
-                        : 'GPS غير مفروض'}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-600 flex flex-wrap gap-x-3 gap-y-1">
-                    <span>IP: {br.allowedIp || 'أي شبكة'}</span>
-                    <span>البريك: {br.maxBreakMinutes} د</span>
-                    <span>الدوام: {br.targetDailyHours} س</span>
-                  </div>
-                  {br.shifts && br.shifts.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {br.shifts.map((s) => (
-                        <span
-                          key={s.id}
-                          className="rounded-md border border-sky-100 bg-white px-2 py-0.5 text-[11px] text-slate-700"
-                        >
-                          {s.name}: {s.startTime}–{s.endTime}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-2 border-t border-sky-100/70 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => openEditBranch(br)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1e606e] hover:bg-sky-50"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>تعديل</span>
-                  </button>
-                  {confirmDeleteBranchId === br.id ? (
-                    <button
-                      type="button"
-                      disabled={busyBranchId === br.id}
-                      onClick={() => void handleDeleteBranch(br.id)}
-                      className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white"
-                    >
-                      تأكيد الحذف
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteBranchId(br.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>حذف</span>
-                    </button>
-                  )}
-                </div>
+                {branchFeedback.text}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            )}
 
-      {/* إعدادات شبكة الفرع وقفل الـ IP وسياسة الدوام */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Shield className="h-5 w-5 text-[#3292a6]" />
-            <span>إعدادات الفرع والشبكة وسياسة الدوام</span>
-          </h2>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-bold ${
-              ipMatchesBranch
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-amber-50 text-amber-800'
-            }`}
-          >
-            IP الحالي: {currentIp || 'غير متاح'}
-          </span>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">اسم الفرع</label>
-            <input
-              type="text"
-              value={branchNameInput}
-              onChange={(e) => setBranchNameInput(e.target.value)}
-              placeholder="مثال: فرع الرياض"
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">
-              عنوان IP المسموح للشبكة (اتركه فارغاً للسماح بأي شبكة)
-            </label>
-            <input
-              type="text"
-              value={allowedIpInput}
-              onChange={(e) => setAllowedIpInput(e.target.value)}
-              placeholder="مثال: 185.x.x.x"
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-        </div>
-
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">
-              بداية الدوام (shiftStart)
-            </label>
-            <input
-              type="time"
-              value={shiftStartInput}
-              onChange={(e) => setShiftStartInput(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">
-              فترة السماح للتأخير (دقائق)
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={240}
-              value={graceMinutesInput}
-              onChange={(e) => setGraceMinutesInput(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">
-              حد البريك المسموح (دقائق)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={240}
-              value={maxBreakMinutesInput}
-              onChange={(e) => setMaxBreakMinutesInput(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">
-              ساعات العمل اليومية المستهدفة
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={24}
-              step={0.5}
-              value={targetDailyHoursInput}
-              onChange={(e) => setTargetDailyHoursInput(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
+            {branches.length > 0 && (
+              <div className="pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08] space-y-2">
+                {branches.map((br) => (
+                  <div
+                    key={br.id}
+                    className="bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.06] rounded-[2px] p-2.5 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-[#edeff2] truncate">
+                        {br.name}
+                      </span>
+                      <span className="font-mono text-[10px] text-[#2563eb] dark:text-[#3b82f6] shrink-0">
+                        {br.geoEnabled ? `GPS ${br.radiusMeters}م` : 'بدون GPS'}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55 flex flex-wrap gap-x-2">
+                      <span>IP: {br.allowedIp || 'الكل'}</span>
+                      <span>·</span>
+                      <span>بريك: {br.maxBreakMinutes}د</span>
+                      <span>·</span>
+                      <span>دوام: {br.targetDailyHours}س</span>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditBranch(br)}
+                        className="inline-flex items-center gap-1 px-2 py-1 border border-[#2563eb]/60 dark:border-[#3b82f6]/60 text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] text-[10px] font-semibold"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span>تعديل</span>
+                      </button>
+                      {confirmDeleteBranchId === br.id ? (
+                        <button
+                          type="button"
+                          disabled={busyBranchId === br.id}
+                          onClick={() => void handleDeleteBranch(br.id)}
+                          className="px-2 py-1 bg-red-600 text-white rounded-[2px] text-[10px] font-semibold"
+                        >
+                          تأكيد الحذف
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteBranchId(br.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20 rounded-[2px] text-[10px] font-semibold"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>حذف</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={settingsSaving}
-            onClick={() => void handleSaveBranchSettings()}
-            className="rounded-xl bg-[#3292a6] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
-          >
-            {settingsSaving ? 'جاري الحفظ...' : 'حفظ إعدادات الفرع والدوام'}
-          </button>
+        {/* Card 2: إعدادات الشبكة الافتراضية وسياسة الدوام */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-2.5 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55">
+              إعدادات الشبكة
+            </span>
+            <span
+              className={`font-mono text-[10px] font-semibold ${
+                ipMatchesBranch
+                  ? 'text-emerald-600 dark:text-[#10b981]'
+                  : 'text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              {ipMatchesBranch ? 'IP مطابق' : 'IP مختلف'}
+            </span>
+          </div>
+
+          <div className="font-mono text-xs text-slate-900 dark:text-[#edeff2] tabular-nums" dir="ltr">
+            IP: {currentIp || '—'}
+          </div>
+
+          <input
+            type="text"
+            value={branchNameInput}
+            onChange={(e) => setBranchNameInput(e.target.value)}
+            placeholder="اسم الفرع العام"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+          />
+
+          <input
+            type="text"
+            value={allowedIpInput}
+            onChange={(e) => setAllowedIpInput(e.target.value)}
+            placeholder="IP المسموح (فارغ = مفتوح)"
+            dir="ltr"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                بداية الدوام
+              </label>
+              <input
+                type="time"
+                value={shiftStartInput}
+                onChange={(e) => setShiftStartInput(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                فترة السماح (د)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={240}
+                value={graceMinutesInput}
+                onChange={(e) => setGraceMinutesInput(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                حد البريك (د)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={maxBreakMinutesInput}
+                onChange={(e) => setMaxBreakMinutesInput(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mb-1">
+                ساعات العمل
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                step={0.5}
+                value={targetDailyHoursInput}
+                onChange={(e) => setTargetDailyHoursInput(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+              />
+            </div>
+          </div>
+
           {currentIp && (
             <button
               type="button"
               onClick={() => setAllowedIpInput(currentIp)}
-              className="rounded-xl border border-sky-200 bg-[#e9f7fd] px-3.5 py-2.5 text-xs font-bold text-[#1e606e] hover:bg-[#d7f0fb]"
+              className="w-full bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 py-1.5 px-3 rounded-[2px] text-xs font-semibold transition-colors"
             >
-              اعتماد IP الحالي ({currentIp})
+              اعتماد IP الحالي
             </button>
+          )}
+
+          <button
+            type="button"
+            disabled={settingsSaving}
+            onClick={() => void handleSaveBranchSettings()}
+            className="w-full bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-50 text-white py-2 px-3 rounded-[2px] text-xs font-semibold transition-colors"
+          >
+            {settingsSaving ? 'جاري الحفظ...' : 'حفظ إعدادات الشبكة'}
+          </button>
+
+          {settingsFeedback && (
+            <div
+              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                settingsFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                  : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+              }`}
+            >
+              {settingsFeedback.text}
+            </div>
           )}
         </div>
 
-        {settingsFeedback && (
-          <div
-            className={`mt-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              settingsFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
-          >
-            {settingsFeedback.text}
-          </div>
-        )}
-      </div>
-
-      {/* تقارير الفترات الزمنية وتصدير CSV */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <CalendarRange className="h-5 w-5 text-[#3292a6]" />
-            <span>تجميع ساعات العمل والبريك وتقارير CSV</span>
-          </h2>
-          <div className="flex flex-wrap gap-1.5">
+        {/* Card 3: إضافة حساب وإدارة الحسابات */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-2.5 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55 flex items-center gap-1.5">
+              <UserPlus className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
+              <span>إضافة حساب</span>
+            </span>
             <button
               type="button"
-              onClick={() => applyDatePreset('today')}
-              className="rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-sky-50"
+              onClick={() => void loadAccounts()}
+              aria-label="تحديث قائمة الحسابات"
+              className="text-slate-400 hover:text-[#2563eb] dark:text-[#edeff2]/55 dark:hover:text-[#3b82f6]"
             >
-              اليوم
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('week')}
-              className="rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-sky-50"
-            >
-              آخر 7 أيام
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('month')}
-              className="rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-sky-50"
-            >
-              الشهر الحالي
+              <RefreshCw className="w-3.5 h-3.5" />
             </button>
           </div>
-        </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">من تاريخ</label>
-            <input
-              type="date"
-              value={reportFromDate}
-              onChange={(e) => setReportFromDate(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">إلى تاريخ</label>
-            <input
-              type="date"
-              value={reportToDate}
-              onChange={(e) => setReportToDate(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">نوع التقرير</label>
-            <select
-              value={reportMode}
-              onChange={(e) => setReportMode(e.target.value as PeriodReportMode)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
-            >
-              <option value="summary">ملخص تراكمي للفترة</option>
-              <option value="daily">تفصيل يومي لكل موظف</option>
-              <option value="detailed">سجل الحركات التفصيلي</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">تحديد موظف</label>
-            <select
-              value={reportEmployeeId}
-              onChange={(e) => setReportEmployeeId(e.target.value)}
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
-            >
-              <option value="all">جميع الموظفين</option>
-              {reportEmployeeOptions.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={reportEmpSearch}
-              onChange={(e) => setReportEmpSearch(e.target.value)}
-              placeholder="بحث باسم الموظف أو المسمى للتقرير..."
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] py-2 pr-9 pl-3 text-sm outline-none focus:border-[#3292a6]"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={periodReportLoading}
-              onClick={() => void handleGeneratePeriodReport(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3292a6] bg-[#e9f7fd] px-4 py-2.5 text-xs font-bold text-[#1e606e] hover:bg-[#d7f0fb] disabled:opacity-50"
-            >
-              <FileSpreadsheet className="h-4 w-4" />
-              <span>{periodReportLoading ? 'جاري الحساب...' : 'معاينة التقرير'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={periodReportLoading}
-              onClick={() => void handleGeneratePeriodReport(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#3292a6] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
-            >
-              <Download className="h-4 w-4" />
-              <span>تصدير CSV</span>
-            </button>
-          </div>
-        </div>
-
-        {periodReportFeedback && (
-          <div
-            className={`mt-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              periodReportFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
-          >
-            {periodReportFeedback.text}
-          </div>
-        )}
-
-        {/* معاينة نتائج التقرير */}
-        {generatedReportMode === 'summary' && periodReportRows && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">الموظف</th>
-                  <th className="p-2.5 font-extrabold">أيام الحضور</th>
-                  <th className="p-2.5 font-extrabold">التأخير (د)</th>
-                  <th className="p-2.5 font-extrabold">إجمالي البريك</th>
-                  <th className="p-2.5 font-extrabold">صافي العمل</th>
-                  <th className="p-2.5 font-extrabold">إضافي / فرق</th>
-                  <th className="p-2.5 font-extrabold">الراتب التقديري</th>
-                </tr>
-              </thead>
-              <tbody>
-                {periodReportRows.map((r) => (
-                  <tr
-                    key={r.employeeId}
-                    className={`border-b border-sky-50 ${
-                      r.breakOverageDays > 0 ? 'bg-amber-50/70' : ''
-                    }`}
-                  >
-                    <td className="p-2.5 font-bold">{r.name}</td>
-                    <td className="p-2.5">{r.attendanceDays}</td>
-                    <td className="p-2.5">
-                      {r.totalLateMinutes > 0 ? (
-                        <span className="font-bold text-amber-800">
-                          {r.totalLateMinutes} د
-                        </span>
-                      ) : (
-                        '0'
-                      )}
-                    </td>
-                    <td className="p-2.5">
-                      <span>{r.totalBreakFormatted}</span>
-                      {r.breakOverageDays > 0 && (
-                        <span className="mr-1.5 text-[11px] font-bold text-rose-700">
-                          (تجاوز {r.breakOverageDays} يوم)
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2.5 font-bold text-[#267484]">
-                      {r.netWorkFormatted} ({r.netWorkDecimalHours}h)
-                    </td>
-                    <td className="p-2.5 font-mono" dir="ltr">
-                      <span
-                        className={
-                          r.overtimeDiffFormatted.startsWith('+')
-                            ? 'font-bold text-emerald-700'
-                            : r.overtimeDiffFormatted.startsWith('-')
-                              ? 'font-bold text-rose-700'
-                              : 'text-slate-600'
-                        }
-                      >
-                        {r.overtimeDiffFormatted}h
-                      </span>
-                    </td>
-                    <td className="p-2.5 font-bold">{r.estimatedPayFormatted}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {generatedReportMode === 'daily' && periodDailyRows && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">التاريخ</th>
-                  <th className="p-2.5 font-extrabold">الموظف</th>
-                  <th className="p-2.5 font-extrabold">أول دخول</th>
-                  <th className="p-2.5 font-extrabold">آخر خروج</th>
-                  <th className="p-2.5 font-extrabold">تأخير</th>
-                  <th className="p-2.5 font-extrabold">البريك</th>
-                  <th className="p-2.5 font-extrabold">صافي العمل</th>
-                  <th className="p-2.5 font-extrabold">إضافي / فرق</th>
-                  <th className="p-2.5 font-extrabold">الراتب</th>
-                </tr>
-              </thead>
-              <tbody>
-                {periodDailyRows.map((d) => (
-                  <tr
-                    key={d.rowKey}
-                    className={`border-b border-sky-50 ${
-                      d.breakOverageMinutes > 0 ? 'bg-amber-50/70' : ''
-                    }`}
-                  >
-                    <td className="p-2.5">{d.date}</td>
-                    <td className="p-2.5 font-bold">{d.name}</td>
-                    <td className="p-2.5">{d.firstCheckInFormatted}</td>
-                    <td className="p-2.5">{d.lastCheckOutFormatted}</td>
-                    <td className="p-2.5">
-                      {d.lateMinutes > 0 ? (
-                        <span className="font-bold text-amber-800">
-                          {d.lateMinutes} د
-                        </span>
-                      ) : (
-                        '0'
-                      )}
-                    </td>
-                    <td className="p-2.5">
-                      <span>{d.totalBreakFormatted}</span>
-                      {d.breakOverageMinutes > 0 && (
-                        <span className="mr-1 text-[11px] font-bold text-rose-700">
-                          (+{d.breakOverageMinutes} د)
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2.5 font-bold text-[#267484]">
-                      {d.netWorkFormatted}
-                    </td>
-                    <td className="p-2.5 font-mono" dir="ltr">
-                      <span
-                        className={
-                          d.overtimeDiffFormatted.startsWith('+')
-                            ? 'font-bold text-emerald-700'
-                            : d.overtimeDiffFormatted.startsWith('-')
-                              ? 'font-bold text-rose-700'
-                              : 'text-slate-600'
-                        }
-                      >
-                        {d.overtimeDiffFormatted}h
-                      </span>
-                    </td>
-                    <td className="p-2.5 font-bold">{d.estimatedPayFormatted}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {generatedReportMode === 'detailed' && periodDetailedRows && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">الموظف</th>
-                  <th className="p-2.5 font-extrabold">الحركة</th>
-                  <th className="p-2.5 font-extrabold">الوقت</th>
-                  <th className="p-2.5 font-extrabold">IP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {periodDetailedRows.map((row) => (
-                  <tr key={row.id} className="border-b border-sky-50">
-                    <td className="p-2.5 font-bold">{row.employeeName}</td>
-                    <td className="p-2.5">{row.actionLabel}</td>
-                    <td className="p-2.5">{row.dateTimeFormatted}</td>
-                    <td className="p-2.5">{row.ip}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* إدارة حسابات الدخول والموظفين */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <UserPlus className="h-5 w-5 text-[#3292a6]" />
-            <span>إضافة حساب جديد وإدارة الحسابات</span>
-          </h2>
-          <button
-            type="button"
-            onClick={() => void loadAccounts()}
-            className="inline-flex items-center gap-1 rounded-xl border border-sky-100 bg-[#fcfaf5] px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-sky-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>تحديث</span>
-          </button>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <input
             type="text"
             value={newUsername}
             onChange={(e) => setNewUsername(e.target.value)}
             placeholder="اسم المستخدم"
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
           />
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="كلمة المرور"
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
           />
           <input
             type="text"
             value={newRoleTitle}
             onChange={(e) => setNewRoleTitle(e.target.value)}
             placeholder="المسمى الوظيفي (اختياري)"
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
           />
           <select
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as UserRole)}
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
           >
             <option value="user">موظف</option>
             <option value="admin">مدير</option>
@@ -2980,7 +2434,7 @@ export function AdminDashboard({
               setNewUserShiftId('');
             }}
             aria-label="الفرع التابع له الموظف"
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6]"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
           >
             <option value="">الفرع الافتراضي العام</option>
             {branches.map((br) => (
@@ -2994,7 +2448,7 @@ export function AdminDashboard({
             onChange={(e) => setNewUserShiftId(e.target.value)}
             disabled={!selectedNewUserBranch || selectedNewUserBranch.shifts.length === 0}
             aria-label="الشيفت التابع له الموظف"
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3.5 py-2.5 text-sm outline-none focus:border-[#3292a6] disabled:opacity-60"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none disabled:opacity-50"
           >
             <option value="">
               {selectedNewUserBranch
@@ -3007,71 +2461,71 @@ export function AdminDashboard({
               </option>
             ))}
           </select>
-        </div>
 
-        <button
-          type="button"
-          disabled={creatingAccount}
-          onClick={() => void handleCreateUserAccount()}
-          className="mt-3 min-h-[42px] rounded-xl bg-[#3292a6] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
-        >
-          {creatingAccount ? 'جاري الإنشاء...' : 'إنشاء الحساب وربطه بالموظف'}
-        </button>
-
-        {accountFeedback && (
-          <div
-            className={`mt-3 rounded-xl px-4 py-2.5 text-xs font-bold ${
-              accountFeedback.ok
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border border-rose-200'
-            }`}
+          <button
+            type="button"
+            disabled={creatingAccount}
+            onClick={() => void handleCreateUserAccount()}
+            className="w-full bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-50 text-white py-2 px-3 rounded-[2px] text-xs font-semibold transition-colors"
           >
-            {accountFeedback.text}
-          </div>
-        )}
+            {creatingAccount ? 'جاري الإنشاء...' : 'إنشاء حساب'}
+          </button>
 
-        <div className="mt-4 overflow-x-auto">
-          {accountsLoading ? (
-            <p className="text-xs text-slate-500">جاري تحميل الحسابات...</p>
-          ) : (
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">المستخدم</th>
-                  <th className="p-2.5 font-extrabold">الدور</th>
-                  <th className="p-2.5 font-extrabold">الفرع / الشيفت</th>
-                  <th className="p-2.5 font-extrabold">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody>
+          {accountFeedback && (
+            <div
+              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                accountFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                  : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+              }`}
+            >
+              {accountFeedback.text}
+            </div>
+          )}
+
+          {/* Compact Accounts Management List */}
+          <div className="pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08] space-y-1.5">
+            <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50">
+              الحسابات المسجلة ({accounts.length})
+            </div>
+            {accountsLoading ? (
+              <p className="text-[11px] text-slate-500 dark:text-[#edeff2]/50">جاري تحميل الحسابات...</p>
+            ) : (
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
                 {accounts.map((acc) => {
                   const linkedEmp = employeeByIdMap.get(acc.employeeId);
                   const policy = getEmployeePolicy(linkedEmp, branchSettings, branches);
                   return (
-                  <tr key={acc.id} className="border-b border-sky-50">
-                    <td className="p-2.5 font-bold">{acc.username}</td>
-                    <td className="p-2.5">{acc.role === 'admin' ? 'مدير' : 'موظف'}</td>
-                    <td className="p-2.5 text-xs text-slate-600">
-                      <span className="font-semibold text-slate-800">
+                    <div
+                      key={acc.id}
+                      className="bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.06] rounded-[2px] p-2 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900 dark:text-[#edeff2] truncate">
+                          {acc.username}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55 shrink-0">
+                          {acc.role === 'admin' ? 'مدير' : 'موظف'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-[#edeff2]/50 truncate">
                         {policy.branchName}
-                      </span>
-                      {policy.shiftName ? ` · ${policy.shiftName}` : ''}
-                    </td>
-                    <td className="p-2.5">
+                        {policy.shiftName ? ` · ${policy.shiftName}` : ''}
+                      </div>
                       {editingPassUserId === acc.id ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1">
                           <input
                             type="password"
                             value={editingPassValue}
                             onChange={(e) => setEditingPassValue(e.target.value)}
                             placeholder="كلمة مرور جديدة"
-                            className="w-36 rounded-lg border border-sky-200 px-2 py-1 text-xs"
+                            className="flex-1 min-w-0 bg-white dark:bg-[#16161a] border border-slate-300 dark:border-[#edeff2]/[0.12] rounded-[2px] px-2 py-1 text-[11px] font-mono text-slate-900 dark:text-[#edeff2]"
                           />
                           <button
                             type="button"
                             disabled={busyUserId === acc.id}
                             onClick={() => void handleUpdateUserPassword(acc.id)}
-                            className="rounded-lg bg-[#3292a6] px-2.5 py-1 text-xs font-bold text-white"
+                            className="bg-[#3b82f6] text-white px-2 py-1 rounded-[2px] text-[10px] font-semibold"
                           >
                             حفظ
                           </button>
@@ -3081,23 +2535,23 @@ export function AdminDashboard({
                               setEditingPassUserId(null);
                               setEditingPassValue('');
                             }}
-                            className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700"
+                            className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-transparent text-slate-600 dark:text-[#edeff2]/70 px-2 py-1 rounded-[2px] text-[10px]"
                           >
                             إلغاء
                           </button>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
                               setEditingPassUserId(acc.id);
                               setEditingPassValue('');
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-sky-50"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 border border-slate-300 dark:border-[#edeff2]/[0.12] text-slate-600 dark:text-[#edeff2]/75 hover:text-[#2563eb] dark:hover:text-[#3b82f6] hover:border-[#2563eb] dark:hover:border-[#3b82f6] rounded-[2px] text-[10px]"
                           >
-                            <KeyRound className="h-3.5 w-3.5" />
-                            <span>تغيير كلمة المرور</span>
+                            <KeyRound className="w-3 h-3" />
+                            <span>كلمة المرور</span>
                           </button>
                           {acc.id !== currentUser.id &&
                             (confirmDeleteUserId === acc.id ? (
@@ -3105,64 +2559,121 @@ export function AdminDashboard({
                                 type="button"
                                 disabled={busyUserId === acc.id}
                                 onClick={() => void handleDeleteUserAccount(acc.id)}
-                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white"
+                                className="bg-red-600 text-white px-2 py-0.5 rounded-[2px] text-[10px] font-semibold"
                               >
-                                تأكيد الحذف
+                                تأكيد
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteUserId(acc.id)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                aria-label={`حذف ${acc.username}`}
+                                className="p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15 rounded-[2px]"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                <span>حذف</span>
+                                <Trash2 className="w-3 h-3" />
                               </button>
                             ))}
                         </div>
                       )}
-                    </td>
-                  </tr>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* دليل الموظفين والحالة اللحظية */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <CheckCircle2 className="h-5 w-5 text-[#3292a6]" />
-            <span>دليل الموظفين والحالة اللحظية</span>
+      {/* Center Pane: Live Monitoring (الحالة اللحظية) */}
+      <section className="overflow-y-auto border-b xl:border-b-0 xl:border-l border-slate-200 dark:border-[#edeff2]/[0.08] p-5 sm:p-6 bg-slate-50/70 dark:bg-[#edeff2]/[0.01] space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-base font-bold text-[#2563eb] dark:text-[#3b82f6] flex items-center gap-2">
+            <Users className="w-4 h-4 shrink-0" />
+            <span>الحالة اللحظية</span>
           </h2>
           <button
             type="button"
             onClick={handleExportSummary}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#3292a6] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#267484]"
+            className="inline-flex items-center gap-1.5 bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap"
           >
-            <Download className="h-4 w-4" />
-            <span>تصدير ملخص الحالة (CSV)</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>تصدير الملخص (CSV)</span>
           </button>
         </div>
 
-        <div className="mb-3 flex flex-wrap gap-2.5">
-          <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
+        {/* 4 KPI Stat Boxes matching Variation 3 */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] p-4 text-center shadow-xs dark:shadow-none">
+            <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">الإجمالي</div>
+            <div className="font-display text-3xl font-bold tabular-nums mt-1 text-slate-900 dark:text-[#edeff2]">
+              {String(stats.total).padStart(2, '0')}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] border-b-2 border-b-emerald-600 dark:border-b-[#10b981] rounded-[2px] p-4 text-center shadow-xs dark:shadow-none">
+            <div className="font-mono text-[10px] text-emerald-600 dark:text-[#10b981]">نشط</div>
+            <div className="font-display text-3xl font-bold tabular-nums mt-1 text-slate-900 dark:text-[#edeff2]">
+              {String(stats.working).padStart(2, '0')}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] p-4 text-center shadow-xs dark:shadow-none">
+            <div className="font-mono text-[10px] text-amber-600 dark:text-amber-400">بريك</div>
+            <div className="font-display text-3xl font-bold tabular-nums mt-1 text-slate-900 dark:text-[#edeff2]">
+              {String(stats.onBreak).padStart(2, '0')}
+            </div>
+          </div>
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] p-4 text-center shadow-xs dark:shadow-none">
+            <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">خارج</div>
+            <div className="font-display text-3xl font-bold tabular-nums mt-1 text-slate-900 dark:text-[#edeff2]">
+              {String(stats.out).padStart(2, '0')}
+            </div>
+          </div>
+        </div>
+
+        {/* Break overage / absence alerts */}
+        {(breakOverageEmployees.length > 0 || absentEmployees.length > 0) && (
+          <div className="space-y-2">
+            {breakOverageEmployees.length > 0 && (
+              <div className="flex items-center gap-2 rounded-[2px] border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold dark:text-amber-300">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  تجاوز مدة البريك ({breakOverageEmployees.length}):{' '}
+                  {breakOverageEmployees
+                    .map((e) => {
+                      const over = employeeInsightsMap.get(e.id)?.breakOverageMinutes ?? 0;
+                      return `${e.name} (+${over} د)`;
+                    })
+                    .join('، ')}
+                </span>
+              </div>
+            )}
+            {absentEmployees.length > 0 && (
+              <div className="flex items-center gap-2 rounded-[2px] border border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold dark:text-red-300">
+                <Clock className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+                <span>
+                  لم يسجلوا دخولاً بعد فترة السماح ({absentEmployees.length}):{' '}
+                  {absentEmployees.map((e) => e.name).join('، ')}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Filter & Search Bar */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-[#edeff2]/45" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث عن موظف..."
-              className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] py-2 pr-9 pl-3 text-sm outline-none focus:border-[#3292a6]"
+              className="w-full bg-white dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] py-2 pr-9 pl-3 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | EmployeeStatus)}
-            className="rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+            className="bg-white dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-3 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
           >
             <option value="all">جميع الحالات</option>
             <option value="working">على رأس العمل</option>
@@ -3171,106 +2682,113 @@ export function AdminDashboard({
           </select>
         </div>
 
+        {/* Live Employees Table */}
         {employeesLoading ? (
-          <p className="text-xs text-slate-500">جاري تحميل بيانات الموظفين...</p>
+          <div className="space-y-2">
+            {[1, 2, 3].map((idx) => (
+              <div key={idx} className="h-11 bg-white dark:bg-[#16161a] rounded-[2px] animate-pulse" />
+            ))}
+          </div>
+        ) : filteredEmployees.length === 0 ? (
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] p-8 text-center text-xs text-slate-500 dark:text-[#edeff2]/55">
+            لا يوجد موظفون مطابقون للبحث الحالي.
+          </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
+          <div className="overflow-x-auto bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] shadow-xs dark:shadow-none">
+            <table className="w-full border-collapse text-right text-xs">
               <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">الموظف</th>
-                  <th className="p-2.5 font-extrabold">الحالة</th>
-                  <th className="p-2.5 font-extrabold">الدوام / الالتزام</th>
-                  <th className="p-2.5 font-extrabold">البريك</th>
-                  <th className="p-2.5 font-extrabold">صافي العمل</th>
-                  <th className="p-2.5 font-extrabold">الجهاز</th>
-                  <th className="p-2.5 font-extrabold">إجراءات</th>
+                <tr className="border-b border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-500 dark:text-[#edeff2]/45">
+                  <th className="py-2.5 px-3 font-normal">الموظف</th>
+                  <th className="py-2.5 px-3 font-normal">الحالة</th>
+                  <th className="py-2.5 px-3 font-normal">البريك / الالتزام</th>
+                  <th className="py-2.5 px-3 font-normal">صافي العمل</th>
+                  <th className="py-2.5 px-3 font-normal">إجراءات</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#edeff2]/[0.04]">
                 {filteredEmployees.map((emp) => {
                   const { liveBreakMs, netWorkMs, insights } =
                     getEmployeeMetrics(emp);
                   return (
                     <tr
                       key={emp.id}
-                      className={`border-b border-sky-50 ${
+                      className={`hover:bg-slate-50 dark:hover:bg-[#edeff2]/[0.02] transition-colors ${
                         insights.isBreakExceeded
-                          ? 'bg-amber-50/80'
+                          ? 'bg-amber-50/70 dark:bg-amber-500/[0.06]'
                           : insights.isAbsent
-                            ? 'bg-rose-50/40'
+                            ? 'bg-red-50/70 dark:bg-red-500/[0.06]'
                             : ''
                       }`}
                     >
-                      <td className="p-2.5">
-                        <div className="font-bold">{emp.name}</div>
-                        <div className="text-xs text-slate-500">
-                          {emp.roleTitle} · {insights.policy.branchName}
-                          {insights.policy.shiftName ? ` (${insights.policy.shiftName})` : ''}
+                      <td className="py-3 px-3">
+                        <div className="font-semibold text-slate-900 dark:text-[#edeff2]">{emp.name}</div>
+                        <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 mt-0.5">
+                          {insights.policy.branchName}
+                          {insights.policy.shiftName ? ` · ${insights.policy.shiftName}` : ''}
                           {insights.policy.hourlyRate !== null
                             ? ` · ${insights.policy.hourlyRate}/س`
                             : ''}
+                          {emp.deviceId ? ' · جهاز مرتبط' : ''}
                         </div>
                       </td>
-                      <td className="p-2.5">
+                      <td className="py-3 px-3">
                         <StatusText status={emp.status} />
+                        <div className="text-[10px] mt-0.5">
+                          {insights.hasApprovedLeaveToday ? (
+                            <span className="text-emerald-600 dark:text-[#10b981]">إجازة معتمدة</span>
+                          ) : insights.isAbsent ? (
+                            <span className="text-red-600 dark:text-red-400">
+                              غائب ({insights.policy.shiftStart})
+                            </span>
+                          ) : insights.lateMinutes > 0 ? (
+                            <span className="text-amber-600 dark:text-amber-400">
+                              تأخير {insights.lateMinutes} د
+                            </span>
+                          ) : insights.hasCheckedInToday ? (
+                            <span className="text-slate-500 dark:text-[#edeff2]/55">
+                              في الموعد ({insights.policy.shiftStart})
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 dark:text-[#edeff2]/45">
+                              الدوام {insights.policy.shiftStart}
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="p-2.5 text-xs">
-                        {insights.hasApprovedLeaveToday ? (
-                          <span className="font-bold text-teal-700">إجازة معتمدة</span>
-                        ) : insights.isAbsent ? (
-                          <span className="font-bold text-rose-700">
-                            غائب ({insights.policy.shiftStart})
-                          </span>
-                        ) : insights.lateMinutes > 0 ? (
-                          <span className="font-bold text-amber-800">
-                            متأخر {insights.lateMinutes} د
-                          </span>
-                        ) : insights.hasCheckedInToday ? (
-                          <span className="font-semibold text-emerald-700">
-                            في الموعد ({insights.policy.shiftStart})
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">
-                            الدوام {insights.policy.shiftStart}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2.5">
+                      <td className="py-3 px-3 font-mono tabular-nums">
                         <span
                           className={
                             insights.isBreakExceeded
-                              ? 'font-bold text-rose-700'
-                              : ''
+                              ? 'text-red-600 dark:text-red-400 font-semibold'
+                              : 'text-slate-700 dark:text-[#edeff2]/80'
                           }
                         >
                           {formatDurationAr(liveBreakMs)}
                         </span>
                         {insights.isBreakExceeded && (
-                          <div className="text-[11px] font-bold text-rose-700">
-                            تجاوز (+{insights.breakOverageMinutes} د)
+                          <div className="text-[10px] text-red-600 dark:text-red-400">
+                            (+{insights.breakOverageMinutes} د)
                           </div>
                         )}
                       </td>
-                      <td className="p-2.5 font-bold text-[#267484]">
+                      <td className="py-3 px-3 font-mono tabular-nums font-semibold text-slate-900 dark:text-[#edeff2]">
                         {formatDurationAr(netWorkMs)}
                       </td>
-                      <td className="p-2.5">{emp.deviceId ? 'مرتبط' : 'غير مرتبط'}</td>
-                      <td className="p-2.5">
+                      <td className="py-3 px-3">
                         {editingPinEmpId === emp.id ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
                             <input
                               type="text"
                               value={editingPinValue}
                               onChange={(e) => setEditingPinValue(e.target.value)}
-                              placeholder="PIN جديد"
-                              className="w-24 rounded-lg border border-sky-200 px-2 py-1 text-xs"
+                              placeholder="PIN"
+                              className="w-20 bg-slate-50 dark:bg-[#1e1e24] border border-slate-300 dark:border-[#edeff2]/[0.12] rounded-[2px] px-2 py-1 text-[11px] font-mono text-slate-900 dark:text-[#edeff2]"
                             />
                             <button
                               type="button"
                               disabled={busyEmpId === emp.id}
                               onClick={() => void handleSaveEmployeePin(emp)}
-                              className="rounded-lg bg-[#3292a6] px-2.5 py-1 text-xs font-bold text-white"
+                              className="bg-[#3b82f6] text-white px-2 py-1 rounded-[2px] text-[10px] font-semibold"
                             >
                               حفظ
                             </button>
@@ -3280,7 +2798,7 @@ export function AdminDashboard({
                                 setEditingPinEmpId(null);
                                 setEditingPinValue('');
                               }}
-                              className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700"
+                              className="bg-slate-100 dark:bg-[#1e1e24] text-slate-600 dark:text-[#edeff2]/70 px-2 py-1 rounded-[2px] text-[10px]"
                             >
                               إلغاء
                             </button>
@@ -3290,20 +2808,21 @@ export function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => openEmployeeHrModal(emp)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-[#e9f7fd] px-2.5 py-1 text-xs font-bold text-[#1e606e] hover:bg-[#d7f0fb]"
+                              className="inline-flex items-center gap-1 border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] px-2 py-1 text-[11px] font-semibold"
                             >
-                              <SlidersHorizontal className="h-3.5 w-3.5" />
-                              <span>الدوام والأجر</span>
+                              <SlidersHorizontal className="w-3 h-3" />
+                              <span>الدوام</span>
                             </button>
                             {emp.deviceId && (
                               <button
                                 type="button"
                                 disabled={busyEmpId === emp.id}
                                 onClick={() => void handleUnbindDevice(emp)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-sky-50"
+                                title="فك ربط الجهاز"
+                                className="inline-flex items-center gap-1 border border-slate-300 dark:border-[#edeff2]/[0.12] text-slate-600 dark:text-[#edeff2]/75 hover:border-[#2563eb] dark:hover:border-[#3b82f6] hover:text-[#2563eb] dark:hover:text-[#3b82f6] rounded-[2px] px-2 py-1 text-[11px]"
                               >
-                                <Unlink className="h-3.5 w-3.5" />
-                                <span>فك الربط</span>
+                                <Unlink className="w-3 h-3" />
+                                <span>فك</span>
                               </button>
                             )}
                             <button
@@ -3312,9 +2831,9 @@ export function AdminDashboard({
                                 setEditingPinEmpId(emp.id);
                                 setEditingPinValue('');
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-100 bg-[#fcfaf5] px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-sky-50"
+                              className="inline-flex items-center gap-1 border border-slate-300 dark:border-[#edeff2]/[0.12] text-slate-600 dark:text-[#edeff2]/75 hover:border-[#2563eb] dark:hover:border-[#3b82f6] hover:text-[#2563eb] dark:hover:text-[#3b82f6] rounded-[2px] px-2 py-1 text-[11px]"
                             >
-                              <KeyRound className="h-3.5 w-3.5" />
+                              <KeyRound className="w-3 h-3" />
                               <span>PIN</span>
                             </button>
                             {confirmDeleteEmpId === emp.id ? (
@@ -3322,7 +2841,7 @@ export function AdminDashboard({
                                 type="button"
                                 disabled={busyEmpId === emp.id}
                                 onClick={() => void handleDeleteEmployee(emp.id)}
-                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white"
+                                className="bg-red-600 text-white rounded-[2px] px-2 py-1 text-[11px] font-semibold"
                               >
                                 تأكيد
                               </button>
@@ -3330,9 +2849,10 @@ export function AdminDashboard({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteEmpId(emp.id)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                aria-label={`حذف ${emp.name}`}
+                                className="p-1.5 bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20 rounded-[2px]"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="w-3 h-3" />
                               </button>
                             )}
                           </div>
@@ -3345,91 +2865,509 @@ export function AdminDashboard({
             </table>
           </div>
         )}
-      </div>
 
-      {/* سجل الحركات المباشر */}
-      <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <History className="h-5 w-5 text-[#3292a6]" />
-            <span>سجل الحركات المباشر</span>
-          </h2>
-          <button
-            type="button"
-            onClick={() => exportLogsToCsv(logs)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#3292a6] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#267484]"
-          >
-            <Download className="h-4 w-4" />
-            <span>تصدير السجل (CSV)</span>
-          </button>
-        </div>
+        {/* Report Preview Table (when user clicks معاينة التقرير in Left Pane) */}
+        {(periodReportRows || periodDailyRows || periodDetailedRows) && (
+          <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] p-4 space-y-3 shadow-xs dark:shadow-none">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#edeff2]/[0.08]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#2563eb] dark:text-[#3b82f6]">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>معاينة نتائج التقرير ({reportFromDate} — {reportToDate})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPeriodReportRows(null);
+                  setPeriodDailyRows(null);
+                  setPeriodDetailedRows(null);
+                }}
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-[#edeff2]/55 dark:hover:text-[#edeff2]"
+              >
+                إغلاق المعاينة
+              </button>
+            </div>
 
-        {logsLoading ? (
-          <p className="text-xs text-slate-500">جاري تحميل سجل الحركات...</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-right text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-[#e9f7fd] text-slate-800">
-                  <th className="p-2.5 font-extrabold">الموظف</th>
-                  <th className="p-2.5 font-extrabold">الحركة</th>
-                  <th className="p-2.5 font-extrabold">الفرع / GPS</th>
-                  <th className="p-2.5 font-extrabold">الوقت</th>
-                  <th className="p-2.5 font-extrabold">IP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {logs.map((log) => (
-                  <tr key={log.id} className="border-b border-sky-50">
-                    <td className="p-2.5 font-bold">{log.employeeName}</td>
-                    <td className="p-2.5">{getActionLabelAr(log.action)}</td>
-                    <td className="p-2.5 text-xs">
-                      <div>{log.branchName || '—'}</div>
-                      {typeof log.distanceMeters === 'number' && (
-                        <div className="text-[11px] font-bold text-[#267484]">
-                          {log.distanceMeters}م
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-2.5">
-                      {log.timestamp ? formatDateTimeAr(log.timestamp.toDate()) : '—'}
-                    </td>
-                    <td className="p-2.5">{log.ip || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {generatedReportMode === 'summary' && periodReportRows && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-500 dark:text-[#edeff2]/45">
+                      <th className="py-2 px-2.5 font-normal">الموظف</th>
+                      <th className="py-2 px-2.5 font-normal">أيام الحضور</th>
+                      <th className="py-2 px-2.5 font-normal">التأخير</th>
+                      <th className="py-2 px-2.5 font-normal">البريك</th>
+                      <th className="py-2 px-2.5 font-normal">صافي العمل</th>
+                      <th className="py-2 px-2.5 font-normal">إضافي / فرق</th>
+                      <th className="py-2 px-2.5 font-normal">الراتب</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#edeff2]/[0.04]">
+                    {periodReportRows.map((r) => (
+                      <tr
+                        key={r.employeeId}
+                        className={r.breakOverageDays > 0 ? 'bg-amber-50/70 dark:bg-amber-500/[0.06]' : ''}
+                      >
+                        <td className="py-2 px-2.5 font-semibold">{r.name}</td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums">{r.attendanceDays}</td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums">
+                          {r.totalLateMinutes > 0 ? (
+                            <span className="text-amber-600 dark:text-amber-400">{r.totalLateMinutes} د</span>
+                          ) : (
+                            '0'
+                          )}
+                        </td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums">
+                          <span>{r.totalBreakFormatted}</span>
+                          {r.breakOverageDays > 0 && (
+                            <span className="mr-1 text-[10px] text-red-600 dark:text-red-400">
+                              (تجاوز {r.breakOverageDays})
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums text-[#2563eb] dark:text-[#3b82f6]">
+                          {r.netWorkFormatted} ({r.netWorkDecimalHours}h)
+                        </td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums" dir="ltr">
+                          <span
+                            className={
+                              r.overtimeDiffFormatted.startsWith('+')
+                                ? 'text-emerald-600 dark:text-[#10b981]'
+                                : r.overtimeDiffFormatted.startsWith('-')
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : 'text-slate-500 dark:text-[#edeff2]/60'
+                            }
+                          >
+                            {r.overtimeDiffFormatted}h
+                          </span>
+                        </td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums">
+                          {r.estimatedPayFormatted}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {generatedReportMode === 'daily' && periodDailyRows && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-500 dark:text-[#edeff2]/45">
+                      <th className="py-2 px-2 font-normal">التاريخ</th>
+                      <th className="py-2 px-2 font-normal">الموظف</th>
+                      <th className="py-2 px-2 font-normal">دخول</th>
+                      <th className="py-2 px-2 font-normal">خروج</th>
+                      <th className="py-2 px-2 font-normal">تأخير</th>
+                      <th className="py-2 px-2 font-normal">البريك</th>
+                      <th className="py-2 px-2 font-normal">صافي العمل</th>
+                      <th className="py-2 px-2 font-normal">فرق</th>
+                      <th className="py-2 px-2 font-normal">الراتب</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#edeff2]/[0.04]">
+                    {periodDailyRows.map((d) => (
+                      <tr
+                        key={d.rowKey}
+                        className={d.breakOverageMinutes > 0 ? 'bg-amber-50/70 dark:bg-amber-500/[0.06]' : ''}
+                      >
+                        <td className="py-2 px-2 font-mono tabular-nums">{d.date}</td>
+                        <td className="py-2 px-2 font-semibold">{d.name}</td>
+                        <td className="py-2 px-2 font-mono tabular-nums">{d.firstCheckInFormatted}</td>
+                        <td className="py-2 px-2 font-mono tabular-nums">{d.lastCheckOutFormatted}</td>
+                        <td className="py-2 px-2 font-mono tabular-nums">
+                          {d.lateMinutes > 0 ? (
+                            <span className="text-amber-600 dark:text-amber-400">{d.lateMinutes} د</span>
+                          ) : (
+                            '0'
+                          )}
+                        </td>
+                        <td className="py-2 px-2 font-mono tabular-nums">
+                          <span>{d.totalBreakFormatted}</span>
+                          {d.breakOverageMinutes > 0 && (
+                            <span className="mr-1 text-[10px] text-red-600 dark:text-red-400">
+                              (+{d.breakOverageMinutes}د)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 font-mono tabular-nums text-[#2563eb] dark:text-[#3b82f6]">
+                          {d.netWorkFormatted}
+                        </td>
+                        <td className="py-2 px-2 font-mono tabular-nums" dir="ltr">
+                          <span
+                            className={
+                              d.overtimeDiffFormatted.startsWith('+')
+                                ? 'text-emerald-600 dark:text-[#10b981]'
+                                : d.overtimeDiffFormatted.startsWith('-')
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : 'text-slate-500 dark:text-[#edeff2]/60'
+                            }
+                          >
+                            {d.overtimeDiffFormatted}h
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 font-mono tabular-nums">
+                          {d.estimatedPayFormatted}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {generatedReportMode === 'detailed' && periodDetailedRows && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-500 dark:text-[#edeff2]/45">
+                      <th className="py-2 px-2.5 font-normal">الموظف</th>
+                      <th className="py-2 px-2.5 font-normal">الحركة</th>
+                      <th className="py-2 px-2.5 font-normal">الوقت</th>
+                      <th className="py-2 px-2.5 font-normal">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#edeff2]/[0.04]">
+                    {periodDetailedRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="py-2 px-2.5 font-semibold">{row.employeeName}</td>
+                        <td className="py-2 px-2.5">{row.actionLabel}</td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums">{row.dateTimeFormatted}</td>
+                        <td className="py-2 px-2.5 font-mono tabular-nums" dir="ltr">{row.ip}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </section>
+
+      {/* Left Pane (3rd column in RTL): Reports, Pending Requests & Logs (تقارير النظام) */}
+      <section className="overflow-y-auto p-5 space-y-4">
+        <h2 className="font-display text-base font-bold text-[#2563eb] dark:text-[#3b82f6] flex items-center gap-2">
+          <CalendarRange className="w-4 h-4 shrink-0" />
+          <span>تقارير النظام</span>
+        </h2>
+
+        {/* Card 1: فلترة التاريخ والتقارير (CSV) */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-2.5 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55">
+              فلترة التاريخ والتقارير
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => applyDatePreset('today')}
+                className="px-1.5 py-0.5 text-[10px] bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-600 dark:text-[#edeff2]/75 hover:border-[#3b82f6] rounded-[2px]"
+              >
+                اليوم
+              </button>
+              <button
+                type="button"
+                onClick={() => applyDatePreset('week')}
+                className="px-1.5 py-0.5 text-[10px] bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-600 dark:text-[#edeff2]/75 hover:border-[#3b82f6] rounded-[2px]"
+              >
+                7أيام
+              </button>
+              <button
+                type="button"
+                onClick={() => applyDatePreset('month')}
+                className="px-1.5 py-0.5 text-[10px] bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] text-slate-600 dark:text-[#edeff2]/75 hover:border-[#3b82f6] rounded-[2px]"
+              >
+                الشهر
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="date"
+              value={reportFromDate}
+              onChange={(e) => setReportFromDate(e.target.value)}
+              aria-label="من تاريخ"
+              className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+            />
+            <input
+              type="date"
+              value={reportToDate}
+              onChange={(e) => setReportToDate(e.target.value)}
+              aria-label="إلى تاريخ"
+              className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2 py-1.5 text-[11px] font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+            />
+          </div>
+
+          <select
+            value={reportMode}
+            onChange={(e) => setReportMode(e.target.value as PeriodReportMode)}
+            aria-label="نوع التقرير"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+          >
+            <option value="summary">ملخص تراكمي للفترة</option>
+            <option value="daily">تفصيل يومي لكل موظف</option>
+            <option value="detailed">سجل الحركات التفصيلي</option>
+          </select>
+
+          <select
+            value={reportEmployeeId}
+            onChange={(e) => setReportEmployeeId(e.target.value)}
+            aria-label="تحديد موظف للتقرير"
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
+          >
+            <option value="all">جميع الموظفين</option>
+            {reportEmployeeOptions.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.name}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            value={reportEmpSearch}
+            onChange={(e) => setReportEmpSearch(e.target.value)}
+            placeholder="بحث باسم الموظف في التقرير..."
+            className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={periodReportLoading}
+              onClick={() => void handleGeneratePeriodReport(false)}
+              className="inline-flex items-center justify-center gap-1 bg-transparent border border-[#2563eb] dark:border-[#3b82f6] text-[#2563eb] dark:text-[#3b82f6] hover:bg-[#3b82f6]/10 disabled:opacity-50 py-2 px-2 rounded-[2px] text-xs font-semibold transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>{periodReportLoading ? 'جاري...' : 'معاينة'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={periodReportLoading}
+              onClick={() => void handleGeneratePeriodReport(true)}
+              className="inline-flex items-center justify-center gap-1 bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-50 text-white py-2 px-2 rounded-[2px] text-xs font-semibold transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>تصدير CSV</span>
+            </button>
+          </div>
+
+          {periodReportFeedback && (
+            <div
+              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                periodReportFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                  : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+              }`}
+            >
+              {periodReportFeedback.text}
+            </div>
+          )}
+        </div>
+
+        {/* Card 2: طلبات معلقة (بريك + تعديل سجل / استئذان / إجازة) */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-2.5 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55 flex items-center gap-1.5">
+              <Coffee className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
+              <span>طلبات معلقة ({totalPendingCount})</span>
+            </span>
+            {pendingAttendanceRequests.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                <FileCheck2 className="w-3 h-3" />
+                <span>{pendingAttendanceRequests.length} إداري</span>
+              </span>
+            )}
+          </div>
+
+          {requestFeedback && (
+            <div
+              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                requestFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                  : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+              }`}
+            >
+              {requestFeedback.text}
+            </div>
+          )}
+          {attRequestFeedback && (
+            <div
+              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+                attRequestFeedback.ok
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                  : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
+              }`}
+            >
+              {attRequestFeedback.text}
+            </div>
+          )}
+
+          {totalPendingCount === 0 ? (
+            <p className="text-[11px] text-slate-500 dark:text-[#edeff2]/50 py-1">
+              لا توجد طلبات بريك أو تعديل حالياً.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {pendingBreakRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.06] rounded-[2px] p-2.5 space-y-2 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900 dark:text-[#edeff2] flex items-center justify-between gap-2">
+                      <span>{req.employeeName}</span>
+                      <span className="font-mono text-[10px] text-amber-600 dark:text-amber-400">بريك</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-[#edeff2]/60 mt-0.5">
+                      {req.reason ? req.reason : 'طلب بريك اعتيادي'}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyRequestId === req.id}
+                      onClick={() => void handleReviewBreakRequest(req, 'approved')}
+                      className="inline-flex items-center justify-center gap-1 bg-[#3b82f6] hover:bg-[#2563eb] text-white py-1.5 rounded-[2px] text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>موافقة</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyRequestId === req.id}
+                      onClick={() => void handleReviewBreakRequest(req, 'rejected')}
+                      className="inline-flex items-center justify-center gap-1 bg-red-600/90 hover:bg-red-600 text-white py-1.5 rounded-[2px] text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>رفض</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {pendingAttendanceRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.06] rounded-[2px] p-2.5 space-y-2 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900 dark:text-[#edeff2] flex items-center justify-between gap-2">
+                      <span>{req.employeeName}</span>
+                      <span className="font-mono text-[10px] text-[#2563eb] dark:text-[#3b82f6]">
+                        {getAttendanceRequestTypeLabelAr(req.type)}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55 mt-0.5" dir="ltr">
+                      {req.targetDate} {req.targetTime || ''}
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-[#edeff2]/65 mt-0.5">
+                      {req.reason}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busyAttReqId === req.id}
+                      onClick={() => void handleReviewAttendanceRequest(req, 'approved')}
+                      className="inline-flex items-center justify-center gap-1 bg-[#3b82f6] hover:bg-[#2563eb] text-white py-1.5 rounded-[2px] text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>اعتماد</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAttReqId === req.id}
+                      onClick={() => void handleReviewAttendanceRequest(req, 'rejected')}
+                      className="inline-flex items-center justify-center gap-1 bg-red-600/90 hover:bg-red-600 text-white py-1.5 rounded-[2px] text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>رفض</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Card 3: سجل الحركات الأخير */}
+        <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] hover:border-[#3b82f6]/50 rounded-[4px] p-4 space-y-2.5 shadow-xs dark:shadow-none transition-colors">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/55 flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
+              <span>سجل الحركات الأخير</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => exportLogsToCsv(logs)}
+              className="text-[10px] font-semibold text-[#2563eb] dark:text-[#3b82f6] hover:underline"
+            >
+              تصدير CSV
+            </button>
+          </div>
+
+          {logsLoading ? (
+            <p className="text-xs text-slate-500 dark:text-[#edeff2]/50">جاري تحميل سجل الحركات...</p>
+          ) : logs.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-[#edeff2]/50">لا توجد حركات مسجلة بعد.</p>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-[#edeff2]/[0.08]">
+              {logs.slice(0, 15).map((log) => (
+                <div key={log.id} className="py-2 text-xs space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-[#edeff2]">
+                      {log.employeeName} — {getActionLabelAr(log.action)}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {log.timestamp ? formatDateTimeAr(log.timestamp.toDate()) : '—'}
+                    </span>
+                    <span dir="ltr">
+                      {log.branchName || ''}
+                      {typeof log.distanceMeters === 'number'
+                        ? ` (${log.distanceMeters}م)`
+                        : ''}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* نافذة تخصيص دوام وأجر موظف */}
       {editingHrEmp && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 dark:bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-sky-100 bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-sky-100 pb-3">
-              <h3 className="text-base font-extrabold text-slate-900">
+          <div className="w-full max-w-md space-y-4 rounded-[4px] border border-slate-200 dark:border-[#edeff2]/[0.12] bg-white dark:bg-[#16161a] text-slate-900 dark:text-[#edeff2] p-5">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#edeff2]/[0.08] pb-3">
+              <h3 className="font-display text-base font-bold text-[#2563eb] dark:text-[#3b82f6]">
                 إعدادات الدوام والأجر: {editingHrEmp.name}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingHrEmp(null)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                className="rounded-[2px] p-1 text-slate-400 hover:text-slate-700 dark:text-[#edeff2]/50 dark:hover:text-[#edeff2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-[#edeff2]/60">
               اترك الحقل فارغاً لاستخدام الإعداد الافتراضي للفرع تلقائياً.
             </p>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
                   الفرع التابع له
                 </label>
                 <select
@@ -3438,7 +3376,7 @@ export function AdminDashboard({
                     setEmpBranchId(e.target.value);
                     setEmpShiftId('');
                   }}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 >
                   <option value="">الفرع الافتراضي العام</option>
                   {branches.map((br) => (
@@ -3449,7 +3387,7 @@ export function AdminDashboard({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
                   الشيفت
                 </label>
                 <select
@@ -3463,7 +3401,7 @@ export function AdminDashboard({
                     }
                   }}
                   disabled={!selectedModalBranch || selectedModalBranch.shifts.length === 0}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6] disabled:opacity-60"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none disabled:opacity-50"
                 >
                   <option value="">
                     {selectedModalBranch ? 'افتراضي الفرع' : 'اختر الفرع أولاً'}
@@ -3476,18 +3414,18 @@ export function AdminDashboard({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
                   بداية الدوام ({selectedModalBranch?.shiftStart ?? branchSettings.shiftStart ?? DEFAULT_HR_POLICY.SHIFT_START})
                 </label>
                 <input
                   type="time"
                   value={empShiftStart}
                   onChange={(e) => setEmpShiftStart(e.target.value)}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
                   فترة السماح (دقائق)
                 </label>
                 <input
@@ -3497,11 +3435,11 @@ export function AdminDashboard({
                   value={empGraceMinutes}
                   onChange={(e) => setEmpGraceMinutes(e.target.value)}
                   placeholder={`افتراضي: ${branchSettings.graceMinutes ?? DEFAULT_HR_POLICY.GRACE_MINUTES}`}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
                   حد البريك (دقائق)
                 </label>
                 <input
@@ -3511,12 +3449,12 @@ export function AdminDashboard({
                   value={empMaxBreakMinutes}
                   onChange={(e) => setEmpMaxBreakMinutes(e.target.value)}
                   placeholder={`افتراضي: ${branchSettings.maxBreakMinutes ?? DEFAULT_HR_POLICY.MAX_BREAK_MINUTES}`}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600">
-                  ساعات العمل اليومية المستهدفة
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
+                  ساعات العمل المستهدفة
                 </label>
                 <input
                   type="number"
@@ -3526,12 +3464,12 @@ export function AdminDashboard({
                   value={empTargetDailyHours}
                   onChange={(e) => setEmpTargetDailyHours(e.target.value)}
                   placeholder={`افتراضي: ${branchSettings.targetDailyHours ?? DEFAULT_HR_POLICY.TARGET_DAILY_HOURS}`}
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-bold text-slate-600">
-                  أجر الساعة (hourlyRate) لاحتساب الراتب التقديري في التقارير
+                <label className="mb-1 block font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55">
+                  أجر الساعة (hourlyRate) للراتب التقديري
                 </label>
                 <input
                   type="number"
@@ -3541,16 +3479,16 @@ export function AdminDashboard({
                   value={empHourlyRate}
                   onChange={(e) => setEmpHourlyRate(e.target.value)}
                   placeholder="اختياري — مثال: 25"
-                  className="w-full rounded-xl border border-sky-100 bg-[#f8fcff] px-3 py-2 text-sm outline-none focus:border-[#3292a6]"
+                  className="w-full rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] px-3 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08]">
               <button
                 type="button"
                 onClick={() => setEditingHrEmp(null)}
-                className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700"
+                className="rounded-[2px] border border-slate-300 dark:border-[#edeff2]/[0.12] bg-transparent px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-[#edeff2]/75 dark:hover:text-[#edeff2]"
               >
                 إلغاء
               </button>
@@ -3558,7 +3496,7 @@ export function AdminDashboard({
                 type="button"
                 disabled={savingHrEmp}
                 onClick={() => void handleSaveEmployeeHr()}
-                className="rounded-xl bg-[#3292a6] px-4 py-2 text-xs font-bold text-white hover:bg-[#267484] disabled:opacity-50"
+                className="rounded-[2px] bg-[#3b82f6] hover:bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {savingHrEmp ? 'جاري الحفظ...' : 'حفظ التخصيص'}
               </button>

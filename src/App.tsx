@@ -21,6 +21,7 @@ import { LogsView } from './components/LogsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TopBar } from './components/TopBar';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { ThemeProvider } from './hooks/useTheme';
 import {
   DEFAULT_HR_POLICY,
   SCHEMA_LIMITS,
@@ -59,7 +60,9 @@ function AttendanceWorkspace() {
     notificationPermission,
     requestNotificationPermission,
   } = useFirebaseAuth();
-  const [activeTab, setActiveTab] = useState<AppTab>('employee');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    isAdmin ? 'admin' : 'employee'
+  );
   const [deviceId] = useState(() => getOrCreateDeviceId());
   const [notifBannerDismissed, setNotifBannerDismissed] = useState(false);
 
@@ -338,7 +341,6 @@ function AttendanceWorkspace() {
           return tB - tA;
         });
 
-        // Play chime and dispatch instant desktop/mobile browser notification
         list.forEach((req) => {
           if (
             req.employeeId === user.employeeId &&
@@ -515,11 +517,19 @@ function AttendanceWorkspace() {
 
   if (!user || !token) return null;
 
-  const effectiveTab: AppTab =
-    activeTab === 'admin' && !isAdmin ? 'employee' : activeTab;
+  const effectiveTab: AppTab = isAdmin
+    ? 'admin'
+    : activeTab === 'admin'
+      ? 'employee'
+      : activeTab;
+
+  const hasBanners =
+    (notificationPermission === 'default' && !notifBannerDismissed) ||
+    unreadNotifications.length > 0 ||
+    unreadAttendanceNotifications.length > 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-safe">
+    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0c0c0e] text-slate-900 dark:text-[#edeff2] flex flex-col pb-safe transition-colors">
       <TopBar
         activeTab={effectiveTab}
         onTabChange={setActiveTab}
@@ -529,168 +539,147 @@ function AttendanceWorkspace() {
         onSignOut={signOutUser}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-5 sm:space-y-6">
-        {notificationPermission === 'default' && !notifBannerDismissed && (
-          <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700">
-              <Bell className="w-4 h-4 text-teal-700 shrink-0" />
-              <span>
-                فعّل إشعارات المتصفح لتصلك تنبيهات الموافقة على طلب البريك فوراً على سطح المكتب أو الجوال.
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => void requestNotificationPermission()}
-                className="px-3.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
-              >
-                تفعيل الإشعارات
-              </button>
-              <button
-                type="button"
-                onClick={() => setNotifBannerDismissed(true)}
-                aria-label="إغلاق تنبيه الإشعارات"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Real-time Break Approval / Rejection Notification Banner */}
-        {unreadNotifications.map((notif) => {
-          const isApproved = notif.status === 'approved';
-          return (
-            <div
-              key={notif.id}
-              role="alert"
-              className={`rounded-xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 ${
-                isApproved
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                  : 'bg-red-50 border-red-300 text-red-950'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                {isApproved ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-700 mt-0.5 shrink-0" />
-                ) : (
-                  <XCircle className="w-5 h-5 text-red-700 mt-0.5 shrink-0" />
-                )}
-                <div>
-                  <div className="flex items-center gap-2 text-sm font-bold">
-                    <BellRing className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isApproved
-                        ? 'إشعار موافقة: تم التصديق على طلب البريك'
-                        : 'إشعار: تم رفض طلب البريك'}
-                    </span>
-                  </div>
-                  <p className="text-xs mt-1 opacity-90">
-                    {isApproved
-                      ? `وافق المدير (${notif.reviewedBy ?? 'الإدارة'}) على استراحتك — بدأ وقت البريك الآن (${
-                          notif.reviewedAt
-                            ? formatTimestampAr(notif.reviewedAt.toDate())
-                            : ''
-                        }).`
-                      : `قام المدير (${notif.reviewedBy ?? 'الإدارة'}) برفض طلب البريك في هذا الوقت.`}
-                  </p>
-                </div>
+      {hasBanners && (
+        <div className="w-full px-4 sm:px-6 lg:px-10 pt-3 space-y-2">
+          {notificationPermission === 'default' && !notifBannerDismissed && (
+            <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-[#edeff2]/80">
+                <Bell className="w-4 h-4 text-[#2563eb] dark:text-[#3b82f6] shrink-0" />
+                <span>
+                  فعّل إشعارات المتصفح لتصلك تنبيهات الموافقة على طلب البريك فوراً على سطح المكتب أو الجوال.
+                </span>
               </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void requestNotificationPermission()}
+                  className="px-3 py-1.5 bg-[#3b82f6] hover:bg-[#2563eb] text-white text-xs font-semibold rounded-[2px] transition-colors whitespace-nowrap"
+                >
+                  تفعيل الإشعارات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotifBannerDismissed(true)}
+                  aria-label="إغلاق تنبيه الإشعارات"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 dark:text-[#edeff2]/45 dark:hover:text-[#edeff2] rounded-[2px] transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
-              <button
-                type="button"
-                onClick={() => void handleAcknowledgeNotification(notif.id)}
-                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+          {unreadNotifications.map((notif) => {
+            const isApproved = notif.status === 'approved';
+            return (
+              <div
+                key={notif.id}
+                role="alert"
+                className={`rounded-[4px] border p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-4 ${
                   isApproved
-                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                    : 'bg-red-700 hover:bg-red-800 text-white'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-[#10b981]/10 dark:border-[#10b981]/30 dark:text-[#edeff2]'
+                    : 'bg-red-50 border-red-200 text-red-950 dark:bg-red-500/10 dark:border-red-500/30 dark:text-[#edeff2]'
                 }`}
               >
-                تم الاطلاع
-              </button>
-            </div>
-          );
-        })}
-
-        {/* Real-time Attendance/Leave/Permission Request Notifications */}
-        {unreadAttendanceNotifications.map((notif) => {
-          const isApproved = notif.status === 'approved';
-          const typeLabel = getAttendanceRequestTypeLabelAr(notif.type);
-          return (
-            <div
-              key={`att_${notif.id}`}
-              role="alert"
-              className={`rounded-xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 ${
-                isApproved
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                  : 'bg-red-50 border-red-300 text-red-950'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                {isApproved ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-700 mt-0.5 shrink-0" />
-                ) : (
-                  <XCircle className="w-5 h-5 text-red-700 mt-0.5 shrink-0" />
-                )}
-                <div>
-                  <div className="flex items-center gap-2 text-sm font-bold">
-                    <BellRing className="w-4 h-4 shrink-0" />
-                    <span>
+                <div className="flex items-start gap-3">
+                  {isApproved ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-[#10b981] mt-0.5 shrink-0" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-bold">
+                      <BellRing className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isApproved
+                          ? 'إشعار موافقة: تم التصديق على طلب البريك'
+                          : 'إشعار: تم رفض طلب البريك'}
+                      </span>
+                    </div>
+                    <p className="text-xs mt-1 text-slate-600 dark:text-[#edeff2]/75">
                       {isApproved
-                        ? `تمت الموافقة: ${typeLabel}`
-                        : `تم رفض الطلب: ${typeLabel}`}
-                    </span>
+                        ? `وافق المدير (${notif.reviewedBy ?? 'الإدارة'}) على استراحتك — بدأ وقت البريك الآن (${
+                            notif.reviewedAt
+                              ? formatTimestampAr(notif.reviewedAt.toDate())
+                              : ''
+                          }).`
+                        : `قام المدير (${notif.reviewedBy ?? 'الإدارة'}) برفض طلب البريك في هذا الوقت.`}
+                    </p>
                   </div>
-                  <p className="text-xs mt-1 opacity-90">
-                    {isApproved
-                      ? `وافق المدير (${notif.reviewedBy ?? 'الإدارة'}) على طلبك ليوم ${notif.targetDate}${
-                          notif.targetTime ? ` الساعة ${notif.targetTime}` : ''
-                        }.`
-                      : `قام المدير (${notif.reviewedBy ?? 'الإدارة'}) برفض الطلب المقدم ليوم ${notif.targetDate}.`}
-                  </p>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => void handleAcknowledgeAttendanceNotification(notif.id)}
-                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                <button
+                  type="button"
+                  onClick={() => void handleAcknowledgeNotification(notif.id)}
+                  className={`px-4 py-1.5 text-xs font-semibold rounded-[2px] transition-colors whitespace-nowrap shrink-0 ${
+                    isApproved
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-[#10b981] dark:hover:bg-emerald-600 dark:text-[#0c0c0e]'
+                      : 'bg-red-600 hover:bg-red-700 text-white'
+                  }`}
+                >
+                  تم الاطلاع
+                </button>
+              </div>
+            );
+          })}
+
+          {unreadAttendanceNotifications.map((notif) => {
+            const isApproved = notif.status === 'approved';
+            const typeLabel = getAttendanceRequestTypeLabelAr(notif.type);
+            return (
+              <div
+                key={`att_${notif.id}`}
+                role="alert"
+                className={`rounded-[4px] border p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-4 ${
                   isApproved
-                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                    : 'bg-red-700 hover:bg-red-800 text-white'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-[#10b981]/10 dark:border-[#10b981]/30 dark:text-[#edeff2]'
+                    : 'bg-red-50 border-red-200 text-red-950 dark:bg-red-500/10 dark:border-red-500/30 dark:text-[#edeff2]'
                 }`}
               >
-                تم الاطلاع
-              </button>
-            </div>
-          );
-        })}
+                <div className="flex items-start gap-3">
+                  {isApproved ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-[#10b981] mt-0.5 shrink-0" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-bold">
+                      <BellRing className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isApproved
+                          ? `تمت الموافقة: ${typeLabel}`
+                          : `تم رفض الطلب: ${typeLabel}`}
+                      </span>
+                    </div>
+                    <p className="text-xs mt-1 text-slate-600 dark:text-[#edeff2]/75">
+                      {isApproved
+                        ? `وافق المدير (${notif.reviewedBy ?? 'الإدارة'}) على طلبك ليوم ${notif.targetDate}${
+                            notif.targetTime ? ` الساعة ${notif.targetTime}` : ''
+                          }.`
+                        : `قام المدير (${notif.reviewedBy ?? 'الإدارة'}) برفض الطلب المقدم ليوم ${notif.targetDate}.`}
+                    </p>
+                  </div>
+                </div>
 
-        {effectiveTab === 'employee' && (
-          <EmployeeTerminal
-            currentUser={user}
-            employees={employees}
-            employeesLoading={employeesLoading}
-            branchSettings={branchSettings}
-            branches={branches}
-            currentIp={currentIp}
-            ipLoading={ipLoading}
-            ipError={ipError}
-            onRefreshIp={() => void detectIp()}
-            deviceId={deviceId}
-            recentLogs={logs}
-            logsLoading={logsLoading}
-            breakRequests={breakRequests}
-            attendanceRequests={attendanceRequests}
-          />
-        )}
+                <button
+                  type="button"
+                  onClick={() => void handleAcknowledgeAttendanceNotification(notif.id)}
+                  className={`px-4 py-1.5 text-xs font-semibold rounded-[2px] transition-colors whitespace-nowrap shrink-0 ${
+                    isApproved
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-[#10b981] dark:hover:bg-emerald-600 dark:text-[#0c0c0e]'
+                      : 'bg-red-600 hover:bg-red-700 text-white'
+                  }`}
+                >
+                  تم الاطلاع
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-        {effectiveTab === 'logs' && (
-          <LogsView logs={logs} logsLoading={logsLoading} isAdmin={isAdmin} />
-        )}
-
-        {effectiveTab === 'admin' && isAdmin && (
+      {effectiveTab === 'admin' && isAdmin ? (
+        <main className="flex-1 w-full flex flex-col">
           <AdminDashboard
             currentUser={user}
             authToken={token}
@@ -704,19 +693,51 @@ function AttendanceWorkspace() {
             logs={logs}
             logsLoading={logsLoading}
           />
-        )}
-      </main>
+        </main>
+      ) : (
+        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          {effectiveTab === 'employee' && !isAdmin && (
+            <EmployeeTerminal
+              currentUser={user}
+              employees={employees}
+              employeesLoading={employeesLoading}
+              branchSettings={branchSettings}
+              branches={branches}
+              currentIp={currentIp}
+              ipLoading={ipLoading}
+              ipError={ipError}
+              onRefreshIp={() => void detectIp()}
+              deviceId={deviceId}
+              recentLogs={logs}
+              logsLoading={logsLoading}
+              breakRequests={breakRequests}
+              attendanceRequests={attendanceRequests}
+            />
+          )}
+
+          {effectiveTab === 'logs' && !isAdmin && (
+            <LogsView logs={logs} logsLoading={logsLoading} isAdmin={isAdmin} />
+          )}
+        </main>
+      )}
+
+      <footer className="px-4 sm:px-10 py-3.5 border-t border-slate-200 dark:border-[#edeff2]/[0.08] bg-white dark:bg-[#0c0c0e] flex items-center justify-between font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/50 transition-colors">
+        <span>نظام البصمة السحابي © 2026</span>
+        <span>بوابة الحضور والانصراف</span>
+      </footer>
     </div>
   );
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <FirebaseProvider>
-        <AttendanceWorkspace />
-      </FirebaseProvider>
-      <OfflineIndicator />
-    </ErrorBoundary>
+    <ThemeProvider>
+      <ErrorBoundary>
+        <FirebaseProvider>
+          <AttendanceWorkspace />
+        </FirebaseProvider>
+        <OfflineIndicator />
+      </ErrorBoundary>
+    </ThemeProvider>
   );
 }

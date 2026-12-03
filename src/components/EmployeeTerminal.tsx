@@ -18,13 +18,7 @@ import {
   Hourglass,
   LogIn,
   LogOut,
-  MapPin,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Smartphone,
   UserCheck,
-  Wifi,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -57,7 +51,6 @@ import {
   verifyEmployeeLocation,
   type LocationVerificationResult,
 } from '../utils/location';
-import { BranchLocationCheck } from './BranchLocationCheck';
 import { StatusText } from './StatusText';
 
 interface EmployeeTerminalProps {
@@ -84,9 +77,6 @@ export function EmployeeTerminal({
   branchSettings,
   branches,
   currentIp,
-  ipLoading,
-  ipError,
-  onRefreshIp,
   deviceId,
   recentLogs,
   logsLoading,
@@ -103,8 +93,6 @@ export function EmployeeTerminal({
     AttendanceAction | 'request_break' | null
   >(null);
   const [geoChecking, setGeoChecking] = useState(false);
-  const [lastGeoResult, setLastGeoResult] =
-    useState<LocationVerificationResult | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [asyncError, setAsyncError] = useState<Error | null>(null);
@@ -236,9 +224,6 @@ export function EmployeeTerminal({
     !isIpLockConfigured ||
     (Boolean(currentIp) && currentIp.trim() === effectiveAllowedIp);
 
-  const isSecureContext =
-    typeof window !== 'undefined' ? window.isSecureContext : true;
-
   const empAttendanceRequests = useMemo(() => {
     if (!selectedEmp) return [];
     return attendanceRequests.filter((r) => r.employeeId === selectedEmp.id);
@@ -308,7 +293,6 @@ export function EmployeeTerminal({
           lng: effectiveGeoLng,
           radiusMeters: effectiveRadiusMeters,
         });
-        setLastGeoResult(geoRes);
         if (!geoRes.allowed) {
           setFeedback({ ok: false, text: geoRes.message });
           return { ok: false, geoCheck: geoRes };
@@ -480,7 +464,6 @@ export function EmployeeTerminal({
         timestamp: serverTimestamp(),
       });
 
-      // Mark any active approved break request as completed when returning from break or checking out
       if (action === 'break_end' || action === 'check_out') {
         activeApprovedBreakReqs.forEach((req) => {
           batch.update(doc(db, 'break_requests', req.id), {
@@ -617,14 +600,14 @@ export function EmployeeTerminal({
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Primary Column: Attendance Terminal */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col justify-between">
+        <section className="lg:col-span-7 bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] p-6 sm:p-8 flex flex-col justify-between shadow-xs dark:shadow-none transition-colors">
           <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-4 pb-5 border-b border-slate-200">
+            <div className="flex flex-wrap items-baseline justify-between gap-4 pb-5 border-b border-slate-200 dark:border-[#edeff2]/[0.08]">
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#2563eb] dark:text-[#3b82f6]">
                   تسجيل الحضور والبريك والانصراف
                 </h1>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 dark:text-[#edeff2]/60 mt-1">
                   {effectiveBranchName}
                   {liveInsights?.policy.shiftName
                     ? ` · ${liveInsights.policy.shiftName} (${liveInsights.policy.shiftStart}${
@@ -638,7 +621,7 @@ export function EmployeeTerminal({
                 </p>
               </div>
               <div
-                className="text-2xl font-semibold font-mono tabular-nums text-slate-900"
+                className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-slate-900 dark:text-[#edeff2]"
                 dir="ltr"
               >
                 {formattedClock}
@@ -650,12 +633,12 @@ export function EmployeeTerminal({
                 <div>
                   <label
                     htmlFor="empSelect"
-                    className="block text-sm font-semibold text-slate-800 mb-2"
+                    className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-2"
                   >
                     الموظف المسجّل
                   </label>
                   {employeesLoading ? (
-                    <div className="h-11 w-full bg-slate-100 rounded-lg animate-pulse" />
+                    <div className="h-11 w-full bg-slate-100 dark:bg-[#1e1e24] rounded-[2px] animate-pulse" />
                   ) : (
                     <select
                       id="empSelect"
@@ -664,7 +647,7 @@ export function EmployeeTerminal({
                         setSelectedEmpId(e.target.value);
                         setFeedback(null);
                       }}
-                      className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700 focus:ring-1 focus:ring-teal-700"
+                      className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                     >
                       <option value="">-- اختر الموظف --</option>
                       {activeEmployees.map((emp) => (
@@ -677,30 +660,29 @@ export function EmployeeTerminal({
                   )}
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3 py-3 px-4 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="flex items-center justify-between gap-3 py-3 px-4 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px]">
                   <div className="flex items-center gap-2.5">
-                    <UserCheck className="w-4 h-4 text-teal-700 shrink-0" />
+                    <UserCheck className="w-4 h-4 text-[#2563eb] dark:text-[#3b82f6] shrink-0" />
                     <div>
-                      <div className="text-sm font-bold text-slate-900">
+                      <div className="text-sm font-bold text-slate-900 dark:text-[#edeff2]">
                         {currentUser.username}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-slate-500 dark:text-[#edeff2]/55">
                         {currentUser.roleTitle || 'موظف'}
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs font-medium text-teal-800">
+                  <span className="font-mono text-[11px] font-medium text-emerald-600 dark:text-[#10b981]">
                     حساب موثّق
                   </span>
                 </div>
               )}
 
-              {/* اختيار الفرع عندما تتوفر فروع مضافة */}
               {activeBranches.length > 0 && (
                 <div>
                   <label
                     htmlFor="terminalBranchSelect"
-                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1.5"
                   >
                     الفرع المسجّل عليه البصمة
                   </label>
@@ -709,10 +691,9 @@ export function EmployeeTerminal({
                     value={selectedBranch?.id ?? ''}
                     onChange={(e) => {
                       setSelectedBranchId(e.target.value);
-                      setLastGeoResult(null);
                       setFeedback(null);
                     }}
-                    className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700 focus:ring-1 focus:ring-teal-700"
+                    className="w-full h-11 px-3.5 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                   >
                     {activeBranches.map((br) => (
                       <option key={br.id} value={br.id}>
@@ -724,15 +705,15 @@ export function EmployeeTerminal({
                 </div>
               )}
 
-              {/* Unboxed Selected Employee Metadata Strip */}
-              <div className="py-3 px-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs text-slate-600">
+              {/* Employee Live Status Strip */}
+              <div className="py-3.5 px-4 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] space-y-2 text-xs text-slate-600 dark:text-[#edeff2]/70">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-500">الحالة الحالية:</span>
+                    <span className="text-slate-500 dark:text-[#edeff2]/55">الحالة الحالية:</span>
                     {selectedEmp ? (
                       <StatusText status={selectedEmp.status} />
                     ) : (
-                      <span className="font-medium text-slate-500">جاري التجهيز...</span>
+                      <span className="font-medium text-slate-500 dark:text-[#edeff2]/55">جاري التجهيز...</span>
                     )}
                   </div>
 
@@ -741,12 +722,12 @@ export function EmployeeTerminal({
                       {selectedEmp.status !== 'out' && selectedEmp.lastCheckIn && (
                         <span>
                           صافي العمل:{' '}
-                          <strong className="font-mono text-slate-900">
+                          <strong className="font-mono text-slate-900 dark:text-[#edeff2]">
                             {formatDurationAr(liveShiftMs)}
                           </strong>
                         </span>
                       )}
-                      <span aria-hidden="true" className="text-slate-300">
+                      <span aria-hidden="true" className="text-slate-300 dark:text-[#edeff2]/20">
                         ·
                       </span>
                       <span>
@@ -754,8 +735,8 @@ export function EmployeeTerminal({
                         <strong
                           className={`font-mono ${
                             liveInsights?.isBreakExceeded
-                              ? 'text-rose-700'
-                              : 'text-slate-900'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-slate-900 dark:text-[#edeff2]'
                           }`}
                         >
                           {formatDurationAr(liveBreakMs)}
@@ -769,19 +750,19 @@ export function EmployeeTerminal({
                   (liveInsights.lateMinutes > 0 ||
                     liveInsights.isBreakExceeded ||
                     liveInsights.hasApprovedLeaveToday) && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200/80">
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08]">
                       {liveInsights.lateMinutes > 0 && (
-                        <span className="text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">
+                        <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                           تأخير عن الدوام ({liveInsights.policy.shiftStart}): {liveInsights.lateMinutes} د
                         </span>
                       )}
                       {liveInsights.isBreakExceeded && (
-                        <span className="text-[11px] font-semibold text-rose-800 bg-rose-100 px-2 py-0.5 rounded">
+                        <span className="text-[11px] font-semibold text-red-600 dark:text-red-400">
                           تجاوز مدة البريك المسموحة ({liveInsights.policy.maxBreakMinutes} د) بـ +{liveInsights.breakOverageMinutes} د
                         </span>
                       )}
                       {liveInsights.hasApprovedLeaveToday && (
-                        <span className="text-[11px] font-semibold text-teal-800 bg-teal-100 px-2 py-0.5 rounded">
+                        <span className="text-[11px] font-semibold text-emerald-600 dark:text-[#10b981]">
                           إجازة معتمدة اليوم
                         </span>
                       )}
@@ -789,16 +770,15 @@ export function EmployeeTerminal({
                   )}
               </div>
 
-              {/* Pending Break Request Status Notice */}
               {pendingBreakReq && (
-                <div className="flex items-center justify-between gap-3 p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                <div className="flex items-center justify-between gap-3 p-3.5 bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 rounded-[2px] text-xs dark:text-amber-300">
                   <div className="flex items-center gap-2 font-semibold">
-                    <Hourglass className="w-4 h-4 text-amber-700 shrink-0" />
+                    <Hourglass className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>
                       طلب البريك قيد المراجعة — بانتظار موافقة المدير ليبدأ البريك
                     </span>
                   </div>
-                  <span className="font-mono tabular-nums text-amber-800 shrink-0">
+                  <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
                     {pendingBreakReq.requestedAt
                       ? formatTimestampAr(pendingBreakReq.requestedAt.toDate())
                       : 'الآن'}
@@ -806,12 +786,11 @@ export function EmployeeTerminal({
                 </div>
               )}
 
-              {/* Optional Break Reason Input when working and no pending request */}
               {selectedEmp?.status === 'working' && !pendingBreakReq && (
                 <div>
                   <label
                     htmlFor="breakReason"
-                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1.5"
                   >
                     سبب الاستئذان للبريك (اختياري)
                   </label>
@@ -822,17 +801,16 @@ export function EmployeeTerminal({
                     onChange={(e) => setBreakReason(e.target.value)}
                     maxLength={SCHEMA_LIMITS.BREAK_REASON_MAX}
                     placeholder="مثال: استراحة غداء / صلاة / ظرف طارئ"
-                    className="w-full h-10 px-3.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700 focus:ring-1 focus:ring-teal-700"
+                    className="w-full h-10 px-3.5 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
                   />
                 </div>
               )}
 
-              {/* Kiosk PIN Input (only shown when Admin punches for another employee) */}
               {needsKioskPin && (
                 <div>
                   <label
                     htmlFor="empPin"
-                    className="block text-sm font-semibold text-slate-800 mb-2"
+                    className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-2"
                   >
                     الرقم السري للموظف المختار (PIN)
                   </label>
@@ -846,13 +824,13 @@ export function EmployeeTerminal({
                       inputMode="numeric"
                       maxLength={SCHEMA_LIMITS.PIN_MAX}
                       autoComplete="off"
-                      className="w-full h-11 pl-11 pr-3.5 bg-white border border-slate-300 rounded-lg text-sm font-mono tabular-nums text-slate-900 focus:border-teal-700 focus:ring-1 focus:ring-teal-700"
+                      className="w-full h-11 pl-11 pr-3.5 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm font-mono tabular-nums text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin((prev) => !prev)}
                       aria-label={showPin ? 'إخفاء الرقم السري' : 'إظهار الرقم السري'}
-                      className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 dark:text-[#edeff2]/50 dark:hover:text-[#edeff2] rounded-[2px]"
                     >
                       {showPin ? (
                         <EyeOff className="w-4 h-4" />
@@ -867,7 +845,7 @@ export function EmployeeTerminal({
           </div>
 
           {/* Action Buttons & Feedback */}
-          <div className="mt-7 pt-6 border-t border-slate-200 space-y-4">
+          <div className="mt-7 pt-6 border-t border-slate-200 dark:border-[#edeff2]/[0.08] space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
@@ -879,7 +857,7 @@ export function EmployeeTerminal({
                   selectedEmp.status !== 'out'
                 }
                 onClick={() => void handleAction('check_in')}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-[#3b82f6] hover:bg-[#2563eb] disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 dark:disabled:bg-[#1e1e24] dark:disabled:text-[#edeff2]/30 dark:disabled:border-[#edeff2]/[0.06] text-white text-sm font-semibold rounded-[2px] transition-colors whitespace-nowrap"
               >
                 <LogIn className="w-4 h-4 shrink-0" />
                 <span>
@@ -896,7 +874,7 @@ export function EmployeeTerminal({
                   type="button"
                   disabled={submittingAction !== null || geoChecking || !isNetworkAllowed}
                   onClick={() => void handleAction('break_end')}
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 dark:disabled:bg-[#1e1e24] dark:disabled:text-[#edeff2]/30 dark:disabled:border-[#edeff2]/[0.06] text-white text-sm font-semibold rounded-[2px] transition-colors whitespace-nowrap"
                 >
                   <Coffee className="w-4 h-4 shrink-0" />
                   <span>
@@ -919,7 +897,7 @@ export function EmployeeTerminal({
                     Boolean(pendingBreakReq)
                   }
                   onClick={() => void handleRequestBreak()}
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 dark:disabled:bg-[#1e1e24] dark:disabled:text-[#edeff2]/30 dark:disabled:border-[#edeff2]/[0.06] text-white text-sm font-semibold rounded-[2px] transition-colors whitespace-nowrap"
                 >
                   <Coffee className="w-4 h-4 shrink-0" />
                   <span>
@@ -944,7 +922,7 @@ export function EmployeeTerminal({
                   selectedEmp.status === 'out'
                 }
                 onClick={() => void handleAction('check_out')}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-semibold rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 bg-red-600 hover:bg-red-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 dark:disabled:bg-[#1e1e24] dark:disabled:text-[#edeff2]/30 dark:disabled:border-[#edeff2]/[0.06] text-white text-sm font-semibold rounded-[2px] transition-colors whitespace-nowrap"
               >
                 <LogOut className="w-4 h-4 shrink-0" />
                 <span>
@@ -960,40 +938,39 @@ export function EmployeeTerminal({
             {feedback && (
               <div
                 role="status"
-                className={`flex items-center gap-2.5 p-3.5 rounded-lg border text-sm font-medium ${
+                className={`flex items-center gap-2.5 p-3.5 rounded-[2px] border text-sm font-medium ${
                   feedback.ok
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-red-50 border-red-200 text-red-900'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-[#10b981]/10 dark:border-[#10b981]/30 dark:text-[#10b981]'
+                    : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300'
                 }`}
               >
                 {feedback.ok ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-[#10b981] shrink-0" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 text-red-700 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                 )}
                 <span>{feedback.text}</span>
               </div>
             )}
 
-            {/* Clean secondary button to keep main terminal uncluttered */}
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+            <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-[#edeff2]/[0.08]">
               <button
                 type="button"
                 onClick={() => {
                   setReqFeedback(null);
                   setRequestsModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#2563eb] dark:text-[#3b82f6] bg-transparent border border-[#2563eb] dark:border-[#3b82f6] hover:bg-[#3b82f6]/10 rounded-[2px] transition-colors"
               >
-                <CalendarPlus className="w-4 h-4 text-teal-700 shrink-0" />
+                <CalendarPlus className="w-4 h-4 shrink-0" />
                 <span>طلب تعديل سجل منسي / استئذان أو إجازة</span>
                 {pendingAttendanceReqCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-900 rounded">
-                    {pendingAttendanceReqCount} معلق
+                  <span className="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    ({pendingAttendanceReqCount})
                   </span>
                 )}
               </button>
-              <span className="text-[11px] text-slate-400">
+              <span className="font-mono text-[11px] text-slate-500 dark:text-[#edeff2]/50 tabular-nums">
                 الشيفت: {liveInsights?.policy.shiftStart ?? '09:00'}
                 {liveInsights?.policy.shiftEnd ? ` - ${liveInsights.policy.shiftEnd}` : ''}
               </span>
@@ -1001,141 +978,42 @@ export function EmployeeTerminal({
           </div>
         </section>
 
-        {/* Secondary Column: Network Verification & Recent Session Activity */}
-        <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-6">
+        {/* Secondary Column: Recent Session Activity */}
+        <aside className="lg:col-span-5 bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] p-6 shadow-xs dark:shadow-none transition-colors">
           <div>
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-200">
-              <h2 className="text-base font-bold text-slate-900">
-                حالة الشبكة والجهاز
-              </h2>
-              <button
-                type="button"
-                onClick={onRefreshIp}
-                disabled={ipLoading}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-900 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${ipLoading ? 'animate-spin' : ''}`} />
-                <span>تحديث IP</span>
-              </button>
-            </div>
-
-            <dl className="divide-y divide-slate-200 text-sm">
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-slate-600">
-                  <Wifi className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>عنوان الشبكة الحالي</span>
-                </dt>
-                <dd className="font-mono tabular-nums text-xs font-semibold text-slate-900" dir="ltr">
-                  {ipLoading ? 'جاري الفحص...' : ipError ? 'غير متاح' : currentIp || '—'}
-                </dd>
-              </div>
-
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-slate-600">
-                  {isNetworkAllowed ? (
-                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-                  )}
-                  <span>نطاق الفرع المسموح</span>
-                </dt>
-                <dd
-                  className={`text-xs font-semibold ${
-                    !isIpLockConfigured
-                      ? 'text-slate-700'
-                      : isNetworkAllowed
-                        ? 'text-emerald-700'
-                        : 'text-red-700'
-                  }`}
-                >
-                  {!isIpLockConfigured
-                    ? 'مفتوح (وضع التجربة)'
-                    : isNetworkAllowed
-                      ? 'متصل بشبكة الفرع المعتمدة'
-                      : 'خارج شبكة الفرع المحددة'}
-                </dd>
-              </div>
-
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-slate-600">
-                  <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>الفرع والنطاق الجغرافي (GPS)</span>
-                </dt>
-                <dd className="text-xs font-semibold text-slate-800 text-left">
-                  <div>{effectiveBranchName}</div>
-                  <div className="text-[11px] text-slate-500">
-                    {isGeoRequired
-                      ? `GPS مفعّل (${liveInsights?.policy.radiusMeters ?? 50}م)`
-                      : 'GPS غير مفروض'}
-                    {' · '}
-                    {isSecureContext ? 'HTTPS آمن' : 'اتصال غير آمن'}
-                  </div>
-                </dd>
-              </div>
-
-              <div className="py-3.5 flex items-center justify-between gap-4">
-                <dt className="flex items-center gap-2 text-slate-600">
-                  <Smartphone className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>بصمة هذا الجهاز</span>
-                </dt>
-                <dd
-                  className="font-mono tabular-nums text-xs text-slate-700 max-w-[160px] truncate"
-                  dir="ltr"
-                  title={deviceId}
-                >
-                  {deviceId}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="mt-3 pt-3 border-t border-slate-100">
-              <BranchLocationCheck
-                branchId={effectiveBranchId ?? undefined}
-                branchName={effectiveBranchName}
-                geoEnabled={isGeoRequired}
-                lat={effectiveGeoLat}
-                lng={effectiveGeoLng}
-                radiusMeters={effectiveRadiusMeters}
-                lastResult={lastGeoResult}
-                onVerified={(res) => setLastGeoResult(res)}
-              />
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-200">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-[#edeff2]/[0.08]">
+              <h3 className="font-display text-base font-bold text-[#2563eb] dark:text-[#3b82f6]">
                 آخر الحركات المسجلة
               </h3>
-              <Clock className="w-4 h-4 text-slate-400" />
+              <Clock className="w-4 h-4 text-slate-400 dark:text-[#edeff2]/45" />
             </div>
 
             {logsLoading ? (
               <div className="space-y-2.5">
                 {[1, 2, 3].map((idx) => (
-                  <div key={idx} className="h-9 bg-slate-100 rounded animate-pulse" />
+                  <div key={idx} className="h-9 bg-slate-100 dark:bg-[#1e1e24] rounded-[2px] animate-pulse" />
                 ))}
               </div>
             ) : recentLogs.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-lg">
+              <p className="text-xs text-slate-500 dark:text-[#edeff2]/50 py-6 text-center border border-dashed border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px]">
                 لم تُسجّل حركات بعد.
               </p>
             ) : (
-              <ul className="divide-y divide-slate-200 text-xs">
+              <ul className="divide-y divide-slate-100 dark:divide-[#edeff2]/[0.06] text-xs">
                 {recentLogs.slice(0, 5).map((log) => (
                   <li
                     key={log.id}
-                    className="py-2.5 flex items-center justify-between gap-3"
+                    className="py-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <span className="font-semibold text-slate-900 block truncate">
+                      <span className="font-semibold text-slate-900 dark:text-[#edeff2] block truncate">
                         {log.employeeName}
                       </span>
-                      <span className="text-slate-500">
+                      <span className="text-slate-500 dark:text-[#edeff2]/55">
                         {getActionLabelAr(log.action)}
                       </span>
                     </div>
-                    <div className="text-left shrink-0 font-mono tabular-nums text-slate-600" dir="ltr">
+                    <div className="text-left shrink-0 font-mono tabular-nums text-slate-600 dark:text-[#edeff2]/65" dir="ltr">
                       {log.timestamp ? formatTimestampAr(log.timestamp.toDate()) : '—'}
                     </div>
                   </li>
@@ -1149,16 +1027,16 @@ export function EmployeeTerminal({
       {/* Modal for Missed Punch / Permission / Leave Requests */}
       {requestsModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="reqModalTitle"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-xl">
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+          <div className="bg-white dark:bg-[#16161a] text-slate-900 dark:text-[#edeff2] border border-slate-200 dark:border-[#edeff2]/[0.12] rounded-[4px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#edeff2]/[0.08]">
               <div className="flex items-center gap-2">
-                <FileCheck2 className="w-5 h-5 text-teal-700" />
-                <h2 id="reqModalTitle" className="text-base font-bold text-slate-900">
+                <FileCheck2 className="w-5 h-5 text-[#2563eb] dark:text-[#3b82f6]" />
+                <h2 id="reqModalTitle" className="text-base font-bold text-slate-900 dark:text-[#edeff2]">
                   الطلبات الإضافية وتعديل السجل المنسي
                 </h2>
               </div>
@@ -1166,7 +1044,7 @@ export function EmployeeTerminal({
                 type="button"
                 onClick={() => setRequestsModalOpen(false)}
                 aria-label="إغلاق النافذة"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-slate-700 dark:text-[#edeff2]/50 dark:hover:text-[#edeff2] rounded-[2px]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1174,52 +1052,52 @@ export function EmployeeTerminal({
 
             <div className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1">
                   نوع الطلب
                 </label>
                 <select
                   value={reqType}
                   onChange={(e) => setReqType(e.target.value as AttendanceRequestType)}
-                  className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700"
+                  className="w-full h-10 px-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                 >
-                  <option value="missed_check_in">نسيان تسجيل دخول</option>
-                  <option value="missed_check_out">نسيان تسجيل خروج</option>
-                  <option value="late_excuse">استئذان تأخر عن الدوام</option>
+                  <option value="missed_check_in">بصمة دخول منسية</option>
+                  <option value="missed_check_out">بصمة خروج منسية</option>
                   <option value="early_leave">استئذان خروج مبكر</option>
-                  <option value="leave">طلب إجازة يومية</option>
+                  <option value="late_excuse">استئذان تأخير</option>
+                  <option value="leave">طلب إجازة يوم كامل</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1">
                     التاريخ
                   </label>
                   <input
                     type="date"
                     value={reqDate}
                     onChange={(e) => setReqDate(e.target.value)}
-                    className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700"
+                    className="w-full h-10 px-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                   />
                 </div>
 
                 {reqType !== 'leave' && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1">
                       الوقت المطلوب
                     </label>
                     <input
                       type="time"
                       value={reqTime}
                       onChange={(e) => setReqTime(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700"
+                      className="w-full h-10 px-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
                     />
                   </div>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block font-mono text-[11px] text-slate-600 dark:text-[#edeff2]/65 mb-1">
                   السبب أو التوضيح للمدير
                 </label>
                 <textarea
@@ -1228,16 +1106,16 @@ export function EmployeeTerminal({
                   onChange={(e) => setReqReason(e.target.value)}
                   maxLength={SCHEMA_LIMITS.ATTENDANCE_REQ_REASON_MAX}
                   placeholder="مثال: نسيت تسجيل الخروج بعد انتهاء الدوام / ظرف عائلي طارئ..."
-                  className="w-full p-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:border-teal-700"
+                  className="w-full p-3 bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] text-sm text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
                 />
               </div>
 
               {reqFeedback && (
                 <div
-                  className={`p-3 rounded-lg text-xs font-semibold ${
+                  className={`p-3 rounded-[2px] text-xs font-semibold ${
                     reqFeedback.ok
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
-                      : 'bg-red-50 text-red-900 border border-red-200'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
+                      : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
                   }`}
                 >
                   {reqFeedback.text}
@@ -1248,18 +1126,18 @@ export function EmployeeTerminal({
                 type="button"
                 disabled={reqSubmitting}
                 onClick={() => void handleSubmitAttendanceRequest()}
-                className="w-full h-10 bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-colors"
+                className="w-full h-10 bg-[#3b82f6] hover:bg-[#2563eb] disabled:opacity-50 text-white text-sm font-semibold rounded-[2px] transition-colors"
               >
                 {reqSubmitting ? 'جاري الإرسال...' : 'إرسال الطلب للمدير'}
               </button>
             </div>
 
-            <div className="pt-4 border-t border-slate-200">
-              <h3 className="text-xs font-bold text-slate-700 mb-2.5">
+            <div className="pt-4 border-t border-slate-200 dark:border-[#edeff2]/[0.08]">
+              <h3 className="text-xs font-bold text-slate-700 dark:text-[#edeff2]/75 mb-2.5">
                 سجل طلباتك الأخيرة ({empAttendanceRequests.length})
               </h3>
               {empAttendanceRequests.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-3">
+                <p className="text-xs text-slate-500 dark:text-[#edeff2]/50 text-center py-3">
                   لا توجد طلبات مقدمة بعد.
                 </p>
               ) : (
@@ -1267,22 +1145,22 @@ export function EmployeeTerminal({
                   {empAttendanceRequests.slice(0, 10).map((req) => (
                     <li
                       key={req.id}
-                      className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-start justify-between gap-2 text-xs"
+                      className="p-2.5 rounded-[2px] border border-slate-200 dark:border-[#edeff2]/[0.08] bg-slate-50 dark:bg-[#1e1e24] flex items-start justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-900">
+                        <div className="font-bold text-slate-900 dark:text-[#edeff2]">
                           {getAttendanceRequestTypeLabelAr(req.type)} · {req.targetDate}
                           {req.targetTime ? ` (${req.targetTime})` : ''}
                         </div>
-                        <div className="text-slate-600 truncate mt-0.5">{req.reason}</div>
+                        <div className="text-slate-500 dark:text-[#edeff2]/60 truncate mt-0.5">{req.reason}</div>
                       </div>
                       <span
-                        className={`shrink-0 px-2 py-0.5 rounded font-semibold ${
+                        className={`shrink-0 font-semibold ${
                           req.status === 'approved'
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'text-emerald-600 dark:text-[#10b981]'
                             : req.status === 'rejected'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-amber-100 text-amber-800'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-amber-600 dark:text-amber-400'
                         }`}
                       >
                         {getAttendanceRequestStatusLabelAr(req.status)}
