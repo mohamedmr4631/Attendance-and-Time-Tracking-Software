@@ -1,24 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Timestamp,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
+  get,
+  push,
+  ref,
+  remove,
   serverTimestamp,
-  setDoc,
-  startAfter,
-  updateDoc,
-  where,
-  writeBatch,
-  type DocumentData,
-  type Query,
-  type QueryDocumentSnapshot,
-  type QuerySnapshot,
-} from 'firebase/firestore';
+  set,
+  update,
+} from 'firebase/database';
 import {
   AlertTriangle,
   Building2,
@@ -36,7 +25,6 @@ import {
   MapPin,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Shield,
   SlidersHorizontal,
@@ -46,7 +34,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db, handleDatabaseError, OperationType } from '../firebase';
 import {
   DEFAULT_HR_POLICY,
   SCHEMA_LIMITS,
@@ -79,20 +67,28 @@ import {
   formatDateTimeAr,
   formatDurationAr,
   formatTimestampAr,
+  generateSafeId,
   getActionLabelAr,
   hashEmployeePin,
+  hashUserPassword,
+  normalizeUsername,
   type PeriodDailyRow,
   type PeriodDetailedRow,
   type PeriodReportRow,
 } from '../utils/crypto';
 import { getCurrentBranchLocation } from '../utils/location';
+import {
+  mapRtdbRecord,
+  normalizeAppUser,
+  normalizeAttendanceLog,
+} from '../utils/rtdbHelpers';
+import { useFirebaseAuth } from './FirebaseProvider';
 import { StatusText } from './StatusText';
 
 type PeriodReportMode = 'summary' | 'daily' | 'detailed';
 
 interface AdminDashboardProps {
   currentUser: SessionUser;
-  authToken: string;
   employees: Employee[];
   employeesLoading: boolean;
   branchSettings: BranchSettings;
@@ -106,7 +102,6 @@ interface AdminDashboardProps {
 
 export function AdminDashboard({
   currentUser,
-  authToken,
   employees,
   employeesLoading,
   branchSettings,
@@ -117,9 +112,8 @@ export function AdminDashboard({
   logs,
   logsLoading,
 }: AdminDashboardProps) {
-  // حسابات الدخول المدارة عبر /api/users
-  const [accounts, setAccounts] = useState<SessionUser[]>([]);
-  const [accountsLoading, setAccountsLoading] = useState(true);
+  // حسابات الدخول المتزامنة لحظياً عبر Cloud Firestore (app_users)
+  const { accounts, accountsLoading } = useFirebaseAuth();
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('user');
@@ -280,33 +274,6 @@ export function AdminDashboard({
     branchSettings.maxBreakMinutes,
     branchSettings.targetDailyHours,
   ]);
-
-  const loadAccounts = useCallback(async () => {
-    setAccountsLoading(true);
-    try {
-      const res = await fetch('/api/users', {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (res.status === 401 || res.status === 403) {
-        setAccountFeedback({
-          ok: false,
-          text: 'انتهت صلاحية الجلسة أو لا تملك صلاحية عرض الحسابات.',
-        });
-        return;
-      }
-      if (!res.ok) throw new Error('Failed to load accounts');
-      const data = (await res.json()) as { users?: SessionUser[] };
-      setAccounts(Array.isArray(data.users) ? data.users : []);
-    } catch {
-      setAccountFeedback({ ok: false, text: 'تعذر تحميل قائمة حسابات الدخول.' });
-    } finally {
-      setAccountsLoading(false);
-    }
-  }, [authToken]);
-
-  useEffect(() => {
-    void loadAccounts();
-  }, [loadAccounts]);
 
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
@@ -544,48 +511,18 @@ export function AdminDashboard({
 
     setPeriodReportLoading(true);
     try {
-      const startTs = Timestamp.fromDate(startDate);
-      const endTs = Timestamp.fromDate(endDate);
-      const collectedLogs: AttendanceLog[] = [];
-      let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
-      const PAGE_SIZE = 50;
-      const MAX_PAGES = 200;
-      let hitPageCap = false;
-
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const logsPageQuery: Query<DocumentData> = lastDoc
-          ? query(
-              collection(db, 'attendance_logs'),
-              where('timestamp', '>=', startTs),
-              where('timestamp', '<=', endTs),
-              orderBy('timestamp', 'asc'),
-              startAfter(lastDoc),
-              limit(PAGE_SIZE)
-            )
-          : query(
-              collection(db, 'attendance_logs'),
-              where('timestamp', '>=', startTs),
-              where('timestamp', '<=', endTs),
-              orderBy('timestamp', 'asc'),
-              limit(PAGE_SIZE)
-            );
-
-        const snap: QuerySnapshot<DocumentData> = await getDocs(logsPageQuery);
-        snap.docs.forEach((d) => {
-          collectedLogs.push({
-            id: d.id,
-            ...(d.data() as Omit<AttendanceLog, 'id'>),
-          });
-        });
-
-        if (snap.docs.length < PAGE_SIZE) {
-          break;
-        }
-        if (page === MAX_PAGES - 1) {
-          hitPageCap = true;
-        }
-        lastDoc = snap.docs[snap.docs.length - 1];
-      }
+      const startMs = startDate.getTime();
+      const endMs = endDate.getTime();
+      const snap = await get(ref(db, 'attendance_logs'));
+      const allLogs = mapRtdbRecord(snap.val(), normalizeAttendanceLog);
+      const collectedLogs = allLogs
+        .filter(
+          (l) =>
+            typeof l.timestamp === 'number' &&
+            l.timestamp >= startMs &&
+            l.timestamp <= endMs
+        )
+        .sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0));
 
       const filteredLogs = targetIds
         ? collectedLogs.filter((l) => targetIds!.has(l.employeeId))
@@ -595,13 +532,13 @@ export function AdminDashboard({
       employees.forEach((e) => employeeMap.set(e.id, e));
 
       setGeneratedReportMode(reportMode);
-      const capWarning = hitPageCap ? ' (تنبيه: تم الوصول للحد الأقصى لصفحات السجل)' : '';
+      const capWarning = '';
 
       if (reportMode === 'detailed') {
         const detailedRows: PeriodDetailedRow[] = filteredLogs
-          .filter((l) => Boolean(l.timestamp))
+          .filter((l) => typeof l.timestamp === 'number')
           .map((log) => {
-            const d = log.timestamp!.toDate();
+            const d = new Date(log.timestamp!);
             return {
               id: log.id,
               date: toLocalDateInput(d),
@@ -698,8 +635,8 @@ export function AdminDashboard({
         };
 
         filteredLogs.forEach((log) => {
-          if (!log.timestamp) return;
-          const t = log.timestamp.toMillis();
+          if (typeof log.timestamp !== 'number') return;
+          const t = log.timestamp;
           const logDay = toLocalDateInput(new Date(t));
           const state = getShiftState(log.employeeId);
 
@@ -910,8 +847,8 @@ export function AdminDashboard({
         });
 
       filteredLogs.forEach((log) => {
-        if (!log.timestamp) return;
-        const t = log.timestamp.toMillis();
+        if (typeof log.timestamp !== 'number') return;
+        const t = log.timestamp;
         const logDay = toLocalDateInput(new Date(t));
         const acc = getOrCreateAcc(log.employeeId, log.employeeName);
 
@@ -1065,7 +1002,7 @@ export function AdminDashboard({
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.LIST, 'attendance_logs');
+        handleDatabaseError(err, OperationType.LIST, 'attendance_logs');
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1094,46 +1031,45 @@ export function AdminDashboard({
           return;
         }
 
-        const batch = writeBatch(db);
-        const reqRef = doc(db, 'break_requests', req.id);
-        const empRef = doc(db, 'employees', emp.id);
-        const logRef = doc(collection(db, 'attendance_logs'));
-
-        batch.update(reqRef, {
-          status: 'approved',
-          reviewedAt: serverTimestamp(),
-          reviewedBy: reviewerName,
-          notified: false,
-          updatedAt: serverTimestamp(),
-        });
-
-        batch.update(empRef, {
-          status: 'break',
-          lastBreakStart: Date.now(),
-          updatedAt: serverTimestamp(),
-        });
+        const logKey = push(ref(db, 'attendance_logs')).key;
+        if (!logKey) {
+          throw new Error('Failed to generate attendance log key');
+        }
 
         const safeIp = SCHEMA_LIMITS.IP_PATTERN.test(currentIp)
           ? currentIp.slice(0, SCHEMA_LIMITS.IP_MAX)
           : '';
 
-        batch.set(logRef, {
-          employeeId: emp.id,
-          employeeName: emp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
-          action: 'break_start',
-          ip: safeIp,
-          deviceId: (emp.deviceId || 'admin_approved').slice(0, SCHEMA_LIMITS.DEVICE_ID_MAX),
-          createdByUid: currentUser.id,
-          timestamp: serverTimestamp(),
-        });
+        const updates: Record<string, unknown> = {
+          [`break_requests/${req.id}/status`]: 'approved',
+          [`break_requests/${req.id}/reviewedAt`]: serverTimestamp(),
+          [`break_requests/${req.id}/reviewedBy`]: reviewerName,
+          [`break_requests/${req.id}/notified`]: false,
+          [`break_requests/${req.id}/updatedAt`]: serverTimestamp(),
+          [`employees/${emp.id}/status`]: 'break',
+          [`employees/${emp.id}/lastBreakStart`]: Date.now(),
+          [`employees/${emp.id}/updatedAt`]: serverTimestamp(),
+          [`attendance_logs/${logKey}`]: {
+            employeeId: emp.id,
+            employeeName: emp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
+            action: 'break_start',
+            ip: safeIp,
+            deviceId: (emp.deviceId || 'admin_approved').slice(
+              0,
+              SCHEMA_LIMITS.DEVICE_ID_MAX
+            ),
+            createdByUid: currentUser.id,
+            timestamp: serverTimestamp(),
+          },
+        };
 
-        await batch.commit();
+        await update(ref(db), updates);
         setRequestFeedback({
           ok: true,
           text: `تم التصديق على بريك "${req.employeeName}" وإرسال إشعار الموافقة فوراً.`,
         });
       } else {
-        await updateDoc(doc(db, 'break_requests', req.id), {
+        await update(ref(db, `break_requests/${req.id}`), {
           status: 'rejected',
           reviewedAt: serverTimestamp(),
           reviewedBy: reviewerName,
@@ -1147,7 +1083,7 @@ export function AdminDashboard({
       }
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `break_requests/${req.id}`);
+        handleDatabaseError(err, OperationType.UPDATE, `break_requests/${req.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1164,10 +1100,9 @@ export function AdminDashboard({
     setBusyAttReqId(req.id);
     try {
       const reviewerName = currentUser.username.slice(0, 80);
-      const reqRef = doc(db, 'attendance_requests', req.id);
 
       if (decision === 'rejected') {
-        await updateDoc(reqRef, {
+        await update(ref(db, `attendance_requests/${req.id}`), {
           status: 'rejected',
           reviewedAt: serverTimestamp(),
           reviewedBy: reviewerName,
@@ -1182,27 +1117,28 @@ export function AdminDashboard({
       }
 
       const emp = employees.find((e) => e.id === req.employeeId);
-      const batch = writeBatch(db);
-
-      batch.update(reqRef, {
-        status: 'approved',
-        reviewedAt: serverTimestamp(),
-        reviewedBy: reviewerName,
-        notified: false,
-        updatedAt: serverTimestamp(),
-      });
+      const updates: Record<string, unknown> = {
+        [`attendance_requests/${req.id}/status`]: 'approved',
+        [`attendance_requests/${req.id}/reviewedAt`]: serverTimestamp(),
+        [`attendance_requests/${req.id}/reviewedBy`]: reviewerName,
+        [`attendance_requests/${req.id}/notified`]: false,
+        [`attendance_requests/${req.id}/updatedAt`]: serverTimestamp(),
+      };
 
       if (
         (req.type === 'missed_check_in' || req.type === 'missed_check_out') &&
         typeof req.targetTimestampMs === 'number'
       ) {
-        const logRef = doc(collection(db, 'attendance_logs'));
+        const logKey = push(ref(db, 'attendance_logs')).key;
+        if (!logKey) {
+          throw new Error('Failed to generate attendance log key');
+        }
         const action = req.type === 'missed_check_in' ? 'check_in' : 'check_out';
         const safeIp = SCHEMA_LIMITS.IP_PATTERN.test(currentIp)
           ? currentIp.slice(0, SCHEMA_LIMITS.IP_MAX)
           : '';
 
-        batch.set(logRef, {
+        updates[`attendance_logs/${logKey}`] = {
           employeeId: req.employeeId,
           employeeName: (emp?.name || req.employeeName).slice(
             0,
@@ -1213,8 +1149,8 @@ export function AdminDashboard({
           deviceId: 'manual_adjustment',
           createdByUid: currentUser.id,
           manualRequestId: req.id,
-          timestamp: Timestamp.fromMillis(req.targetTimestampMs),
-        });
+          timestamp: req.targetTimestampMs,
+        };
 
         const todayStr = toLocalDateInput(new Date());
         if (emp) {
@@ -1224,14 +1160,12 @@ export function AdminDashboard({
             emp.status === 'out' &&
             (!emp.lastCheckIn || emp.lastCheckIn < req.targetTimestampMs)
           ) {
-            batch.update(doc(db, 'employees', emp.id), {
-              status: 'working',
-              lastCheckIn: req.targetTimestampMs,
-              lastCheckOut: null,
-              lastBreakStart: null,
-              totalBreakMs: 0,
-              updatedAt: serverTimestamp(),
-            });
+            updates[`employees/${emp.id}/status`] = 'working';
+            updates[`employees/${emp.id}/lastCheckIn`] = req.targetTimestampMs;
+            updates[`employees/${emp.id}/lastCheckOut`] = null;
+            updates[`employees/${emp.id}/lastBreakStart`] = null;
+            updates[`employees/${emp.id}/totalBreakMs`] = 0;
+            updates[`employees/${emp.id}/updatedAt`] = serverTimestamp();
           } else if (
             req.type === 'missed_check_out' &&
             (emp.status === 'working' || emp.status === 'break') &&
@@ -1239,24 +1173,22 @@ export function AdminDashboard({
             toLocalDateInput(new Date(emp.lastCheckIn)) === req.targetDate &&
             req.targetTimestampMs >= emp.lastCheckIn
           ) {
-            batch.update(doc(db, 'employees', emp.id), {
-              status: 'out',
-              lastCheckOut: req.targetTimestampMs,
-              lastBreakStart: null,
-              updatedAt: serverTimestamp(),
-            });
+            updates[`employees/${emp.id}/status`] = 'out';
+            updates[`employees/${emp.id}/lastCheckOut`] = req.targetTimestampMs;
+            updates[`employees/${emp.id}/lastBreakStart`] = null;
+            updates[`employees/${emp.id}/updatedAt`] = serverTimestamp();
           }
         }
       }
 
-      await batch.commit();
+      await update(ref(db), updates);
       setAttRequestFeedback({
         ok: true,
         text: `تم اعتماد طلب "${req.employeeName}" (${getAttendanceRequestTypeLabelAr(req.type)}) وتحديث السجل بنجاح.`,
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `attendance_requests/${req.id}`);
+        handleDatabaseError(err, OperationType.UPDATE, `attendance_requests/${req.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1267,7 +1199,10 @@ export function AdminDashboard({
 
   const handleCreateUserAccount = async () => {
     setAccountFeedback(null);
-    const cleanUsername = newUsername.trim().slice(0, SCHEMA_LIMITS.USERNAME_MAX);
+    const cleanUsername = normalizeUsername(newUsername).slice(
+      0,
+      SCHEMA_LIMITS.USERNAME_MAX
+    );
     const cleanRoleTitle = newRoleTitle.trim().slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX);
 
     if (cleanUsername.length < SCHEMA_LIMITS.USERNAME_MIN) {
@@ -1289,46 +1224,64 @@ export function AdminDashboard({
       return;
     }
 
+    const targetLower = cleanUsername.toLowerCase();
+    if (
+      accounts.some(
+        (u) => normalizeUsername(u.username).toLowerCase() === targetLower
+      )
+    ) {
+      setAccountFeedback({
+        ok: false,
+        text: 'اسم المستخدم مسجل مسبقاً.',
+      });
+      return;
+    }
+
     setCreatingAccount(true);
     try {
-      const res = await fetch('/api/users', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({
-          username: cleanUsername,
-          password: newPassword,
-          role: newRole,
-          roleTitle: cleanRoleTitle || (newRole === 'admin' ? 'مدير' : 'موظف'),
-        }),
-      });
-
-      const data = (await res.json()) as { user?: SessionUser; error?: string };
-      if (!res.ok || !data.user) {
-        setAccountFeedback({
-          ok: false,
-          text: data.error ?? 'تعذر إنشاء الحساب.',
-        });
-        return;
+      const existingSnap = await get(ref(db, 'app_users'));
+      if (existingSnap.exists()) {
+        const allUsers = mapRtdbRecord(existingSnap.val(), normalizeAppUser);
+        if (allUsers.some((u) => u.usernameLower === targetLower)) {
+          setAccountFeedback({
+            ok: false,
+            text: 'اسم المستخدم مسجل مسبقاً.',
+          });
+          return;
+        }
       }
 
-      const createdUser = data.user;
-      const pinSeed = newPassword.slice(0, SCHEMA_LIMITS.PIN_MAX).padEnd(4, '0');
-      const pinHash = await hashEmployeePin(createdUser.employeeId, pinSeed);
+      const now = Date.now();
+      const userId = generateSafeId('usr');
+      const employeeId = generateSafeId('emp');
+      const effectiveRoleTitle =
+        cleanRoleTitle || (newRole === 'admin' ? 'مدير' : 'موظف');
+      const passwordHash = await hashUserPassword(newPassword);
+
+      await set(ref(db, `app_users/${userId}`), {
+        username: cleanUsername,
+        usernameLower: targetLower,
+        role: newRole,
+        roleTitle: effectiveRoleTitle,
+        employeeId,
+        passwordHash,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      });
 
       const selectedBranch =
         branches.find((b) => b.id === newUserBranchId) ?? null;
       const selectedShift =
         selectedBranch?.shifts.find((s) => s.id === newUserShiftId) ?? null;
 
-      try {
-        await setDoc(doc(db, 'employees', createdUser.employeeId), {
-          name: createdUser.username.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
-          roleTitle: (
-            cleanRoleTitle || (createdUser.role === 'admin' ? 'مدير' : 'موظف')
-          ).slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX),
+      if (newRole === 'user') {
+        const pinSeed = newPassword.slice(0, SCHEMA_LIMITS.PIN_MAX).padEnd(4, '0');
+        const pinHash = await hashEmployeePin(employeeId, pinSeed);
+
+        await set(ref(db, `employees/${employeeId}`), {
+          name: cleanUsername.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
+          roleTitle: effectiveRoleTitle.slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX),
           pinHash,
           deviceId: null,
           branchId: selectedBranch?.id ?? null,
@@ -1349,29 +1302,30 @@ export function AdminDashboard({
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        setAccountFeedback({
-          ok: true,
-          text: `تم إنشاء حساب "${createdUser.username}"${
-            selectedBranch ? ` وتعيينه في "${selectedBranch.name}"` : ''
-          } بنجاح.`,
-        });
-      } catch {
-        setAccountFeedback({
-          ok: false,
-          text: `تم إنشاء حساب الدخول "${createdUser.username}" لكن تعذر إنشاء ملف الموظف في قاعدة البيانات؛ أعد المحاولة.`,
-        });
       }
+
+      setAccountFeedback({
+        ok: true,
+        text: `تم إنشاء حساب "${cleanUsername}"${
+          selectedBranch && newRole === 'user'
+            ? ` وتعيينه في "${selectedBranch.name}"`
+            : ''
+        } وحفظه لحظياً في قاعدة البيانات.`,
+      });
 
       setNewUsername('');
       setNewPassword('');
       setNewRoleTitle('');
       setNewUserBranchId('');
       setNewUserShiftId('');
-      await loadAccounts();
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
       setAccountFeedback({
         ok: false,
-        text: 'حدث خطأ في الاتصال أثناء إنشاء الحساب.',
+        text:
+          msg.includes('permission_denied') || msg.includes('Permission denied')
+            ? 'رفضت قواعد أمان Realtime Database إنشاء الحساب.'
+            : 'تعذر حفظ الحساب في Firebase Realtime Database. يرجى المحاولة مجدداً.',
       });
     } finally {
       setCreatingAccount(false);
@@ -1559,10 +1513,10 @@ export function AdminDashboard({
     setSavingBranch(true);
     try {
       const targetRef = editingBranch
-        ? doc(db, 'branches', editingBranch.id)
-        : doc(collection(db, 'branches'));
+        ? ref(db, `branches/${editingBranch.id}`)
+        : push(ref(db, 'branches'));
 
-      await setDoc(targetRef, {
+      await set(targetRef, {
         name: cleanName,
         allowedIp: cleanIp,
         geoEnabled: brGeoEnabled,
@@ -1589,7 +1543,7 @@ export function AdminDashboard({
       resetBranchEditor();
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.WRITE, 'branches');
+        handleDatabaseError(err, OperationType.WRITE, 'branches');
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1602,7 +1556,7 @@ export function AdminDashboard({
     setBranchFeedback(null);
     setBusyBranchId(branchId);
     try {
-      await deleteDoc(doc(db, 'branches', branchId));
+      await remove(ref(db, `branches/${branchId}`));
       if (editingBranch?.id === branchId) {
         resetBranchEditor();
       }
@@ -1610,7 +1564,7 @@ export function AdminDashboard({
       setBranchFeedback({ ok: true, text: 'تم حذف الفرع بنجاح.' });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.DELETE, `branches/${branchId}`);
+        handleDatabaseError(err, OperationType.DELETE, `branches/${branchId}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1634,28 +1588,20 @@ export function AdminDashboard({
 
     setBusyUserId(userId);
     try {
-      const res = await fetch(`/api/users/${encodeURIComponent(userId)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ password: editingPassValue }),
+      const passwordHash = await hashUserPassword(editingPassValue);
+      await update(ref(db, `app_users/${userId}`), {
+        passwordHash,
+        updatedAt: Date.now(),
       });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setAccountFeedback({
-          ok: false,
-          text: data.error ?? 'تعذر تحديث كلمة المرور.',
-        });
-        return;
-      }
 
       setEditingPassUserId(null);
       setEditingPassValue('');
-      setAccountFeedback({ ok: true, text: 'تم تحديث كلمة المرور بنجاح.' });
+      setAccountFeedback({ ok: true, text: 'تم تحديث كلمة المرور لحظياً بنجاح.' });
     } catch {
-      setAccountFeedback({ ok: false, text: 'تعذر الاتصال بالخادم لتحديث كلمة المرور.' });
+      setAccountFeedback({
+        ok: false,
+        text: 'تعذر تحديث كلمة المرور في Firebase Realtime Database.',
+      });
     } finally {
       setBusyUserId(null);
     }
@@ -1663,26 +1609,23 @@ export function AdminDashboard({
 
   const handleDeleteUserAccount = async (userId: string) => {
     setAccountFeedback(null);
+    if (userId === currentUser.id) {
+      setAccountFeedback({
+        ok: false,
+        text: 'لا يمكنك حذف حسابك المسجل حالياً.',
+      });
+      return;
+    }
     setBusyUserId(userId);
     try {
-      const res = await fetch(`/api/users/${encodeURIComponent(userId)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setAccountFeedback({
-          ok: false,
-          text: data.error ?? 'تعذر حذف الحساب.',
-        });
-        return;
-      }
-
+      await remove(ref(db, `app_users/${userId}`));
       setConfirmDeleteUserId(null);
-      setAccounts((prev) => prev.filter((u) => u.id !== userId));
-      setAccountFeedback({ ok: true, text: 'تم حذف الحساب بنجاح.' });
+      setAccountFeedback({ ok: true, text: 'تم حذف الحساب لحظياً بنجاح.' });
     } catch {
-      setAccountFeedback({ ok: false, text: 'تعذر الاتصال بالخادم أثناء حذف الحساب.' });
+      setAccountFeedback({
+        ok: false,
+        text: 'تعذر حذف الحساب من Firebase Realtime Database.',
+      });
     } finally {
       setBusyUserId(null);
     }
@@ -1743,27 +1686,23 @@ export function AdminDashboard({
 
     setSettingsSaving(true);
     try {
-      await setDoc(
-        doc(db, 'settings', 'branch'),
-        {
-          branchName: cleanBranch || 'الفرع الرئيسي',
-          allowedIp: cleanIp,
-          shiftStart: cleanShiftStart,
-          graceMinutes: Math.round(parsedGrace),
-          maxBreakMinutes: Math.round(parsedMaxBreak),
-          targetDailyHours: parsedTargetHours,
-          updatedAt: serverTimestamp(),
-          updatedBy: currentUser.id,
-        },
-        { merge: true }
-      );
+      await update(ref(db, 'settings/branch'), {
+        branchName: cleanBranch || 'الفرع الرئيسي',
+        allowedIp: cleanIp,
+        shiftStart: cleanShiftStart,
+        graceMinutes: Math.round(parsedGrace),
+        maxBreakMinutes: Math.round(parsedMaxBreak),
+        targetDailyHours: parsedTargetHours,
+        updatedAt: serverTimestamp(),
+        updatedBy: currentUser.id,
+      });
       setSettingsFeedback({
         ok: true,
         text: 'تم حفظ إعدادات شبكة الفرع وسياسة الدوام والبريك بنجاح.',
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.WRITE, 'settings/branch');
+        handleDatabaseError(err, OperationType.WRITE, 'settings/branch');
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1833,7 +1772,7 @@ export function AdminDashboard({
 
     setSavingHrEmp(true);
     try {
-      await updateDoc(doc(db, 'employees', editingHrEmp.id), {
+      await update(ref(db, `employees/${editingHrEmp.id}`), {
         branchId: chosenBranch?.id ?? null,
         branchName: chosenBranch?.name ?? null,
         shiftId: chosenShift?.id ?? null,
@@ -1853,7 +1792,7 @@ export function AdminDashboard({
       setEditingHrEmp(null);
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `employees/${editingHrEmp.id}`);
+        handleDatabaseError(err, OperationType.UPDATE, `employees/${editingHrEmp.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1865,13 +1804,13 @@ export function AdminDashboard({
   const handleUnbindDevice = async (emp: Employee) => {
     setBusyEmpId(emp.id);
     try {
-      await updateDoc(doc(db, 'employees', emp.id), {
+      await update(ref(db, `employees/${emp.id}`), {
         deviceId: null,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `employees/${emp.id}`);
+        handleDatabaseError(err, OperationType.UPDATE, `employees/${emp.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1896,7 +1835,7 @@ export function AdminDashboard({
     setBusyEmpId(emp.id);
     try {
       const pinHash = await hashEmployeePin(emp.id, cleanPin);
-      await updateDoc(doc(db, 'employees', emp.id), {
+      await update(ref(db, `employees/${emp.id}`), {
         pinHash,
         updatedAt: serverTimestamp(),
       });
@@ -1905,7 +1844,7 @@ export function AdminDashboard({
       setAccountFeedback({ ok: true, text: `تم تحديث رمز PIN للموظف "${emp.name}".` });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `employees/${emp.id}`);
+        handleDatabaseError(err, OperationType.UPDATE, `employees/${emp.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -1917,11 +1856,11 @@ export function AdminDashboard({
   const handleDeleteEmployee = async (empId: string) => {
     setBusyEmpId(empId);
     try {
-      await deleteDoc(doc(db, 'employees', empId));
+      await remove(ref(db, `employees/${empId}`));
       setConfirmDeleteEmpId(null);
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.DELETE, `employees/${empId}`);
+        handleDatabaseError(err, OperationType.DELETE, `employees/${empId}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -2388,14 +2327,6 @@ export function AdminDashboard({
               <UserPlus className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#3b82f6]" />
               <span>إضافة حساب</span>
             </span>
-            <button
-              type="button"
-              onClick={() => void loadAccounts()}
-              aria-label="تحديث قائمة الحسابات"
-              className="text-slate-400 hover:text-[#2563eb] dark:text-[#edeff2]/55 dark:hover:text-[#3b82f6]"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
           </div>
 
           <input
@@ -3324,7 +3255,7 @@ export function AdminDashboard({
                   </div>
                   <div className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/50 flex flex-wrap items-center justify-between gap-2">
                     <span>
-                      {log.timestamp ? formatDateTimeAr(log.timestamp.toDate()) : '—'}
+                      {log.timestamp ? formatDateTimeAr(log.timestamp) : '—'}
                     </span>
                     <span dir="ltr">
                       {log.branchName || ''}

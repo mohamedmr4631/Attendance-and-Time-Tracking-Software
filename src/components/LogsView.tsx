@@ -143,7 +143,7 @@ export function LogsView({ logs, logsLoading, isAdmin }: LogsViewProps) {
                     )}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-600 dark:text-[#edeff2]/75">
-                    {log.timestamp ? formatDateTimeAr(log.timestamp.toDate()) : '—'}
+                    {log.timestamp ? formatDateTimeAr(log.timestamp) : '—'}
                   </td>
                   <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-500 dark:text-[#edeff2]/65" dir="ltr">
                     {log.ip || '—'}

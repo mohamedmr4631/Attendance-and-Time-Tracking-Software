@@ -1,5 +1,3 @@
-import type { Timestamp } from 'firebase/firestore';
-
 export type EmployeeStatus = 'working' | 'break' | 'out';
 export type AttendanceAction = 'check_in' | 'break_start' | 'break_end' | 'check_out';
 export type AppTab = 'employee' | 'admin' | 'logs';
@@ -26,7 +24,11 @@ export interface SessionUser {
   updatedAt: number;
 }
 
-// Synchronized verbatim with firebase-blueprint.json constraints
+export interface StoredAppUser extends SessionUser {
+  usernameLower: string;
+  passwordHash: string;
+}
+
 export const SCHEMA_LIMITS = {
   BRANCH_NAME_MIN: 1,
   BRANCH_NAME_MAX: 80,
@@ -43,6 +45,7 @@ export const SCHEMA_LIMITS = {
   USERNAME_MAX: 60,
   PASSWORD_MIN: 4,
   PASSWORD_MAX: 100,
+  PASSWORD_HASH_PATTERN: /^pbkdf2\$[a-f0-9]{32}\$[a-f0-9]{64}$/,
   PIN_MIN: 4,
   PIN_MAX: 12,
   SHA256_LENGTH: 64,
@@ -85,8 +88,8 @@ export interface Branch {
   targetDailyHours: number;
   shifts: BranchShift[];
   isActive: boolean;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: number | null;
+  updatedAt?: number | null;
   updatedBy?: string;
 }
 
@@ -97,14 +100,14 @@ export interface BranchSettings {
   graceMinutes?: number;
   maxBreakMinutes?: number;
   targetDailyHours?: number;
-  updatedAt?: Timestamp | null;
+  updatedAt?: number | null;
   updatedBy?: string;
 }
 
 export interface AdminSecret {
   passcodeHash: string;
   lockEnabled: boolean;
-  updatedAt?: Timestamp | null;
+  updatedAt?: number | null;
   updatedBy?: string;
 }
 
@@ -130,8 +133,8 @@ export interface Employee {
   targetDailyHours?: number | null;
   hourlyRate?: number | null;
   isActive: boolean;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: number | null;
+  updatedAt?: number | null;
 }
 
 export interface AttendanceLog {
@@ -149,7 +152,7 @@ export interface AttendanceLog {
   allowedRadiusMeters?: number | null;
   geoAccuracyMeters?: number | null;
   employeeCoords?: { lat: number; lng: number } | null;
-  timestamp: Timestamp | null;
+  timestamp: number | null;
 }
 
 export interface BreakRequest {
@@ -158,12 +161,12 @@ export interface BreakRequest {
   employeeName: string;
   reason: string;
   status: BreakRequestStatus;
-  requestedAt: Timestamp | null;
-  reviewedAt: Timestamp | null;
+  requestedAt: number | null;
+  reviewedAt: number | null;
   reviewedBy: string | null;
   notified: boolean;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
+  createdAt: number | null;
+  updatedAt: number | null;
 }
 
 export interface AttendanceRequest {
@@ -176,10 +179,10 @@ export interface AttendanceRequest {
   targetTimestampMs: number | null;
   reason: string;
   status: AttendanceRequestStatus;
-  requestedAt: Timestamp | null;
-  reviewedAt: Timestamp | null;
+  requestedAt: number | null;
+  reviewedAt: number | null;
   reviewedBy: string | null;
   notified: boolean;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
+  createdAt: number | null;
+  updatedAt: number | null;
 }

@@ -1,5 +1,63 @@
 {
   "entities": {
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Application login account stored in Cloud Firestore with salted PBKDF2-SHA256 password hash and role assignment.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Display username for login."
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Normalized lowercase username for case-insensitive lookup."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "description": "Access role of the account."
+        },
+        "roleTitle": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Job title or role label."
+        },
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Linked employee document ID."
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 104,
+          "maxLength": 104,
+          "pattern": "^pbkdf2\\$[a-f0-9]{32}\\$[a-f0-9]{64}$",
+          "description": "Salted PBKDF2-SHA256 password hash."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the login account is active."
+        },
+        "createdAt": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Creation epoch milliseconds."
+        },
+        "updatedAt": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Last update epoch milliseconds."
+        }
+      },
+      "required": ["username", "usernameLower", "role", "roleTitle", "employeeId", "passwordHash", "isActive", "createdAt", "updatedAt"]
+    },
     "BranchSettings": {
       "title": "BranchSettings",
       "description": "Default global branch network IP lock, shift timing, break limit, and daily work hours configuration.",
@@ -586,6 +644,10 @@
     }
   },
   "firestore": {
+    "/app_users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Application login accounts synchronized in real time via Cloud Firestore."
+    },
     "/settings/branch": {
       "schema": { "$ref": "#/entities/BranchSettings" },
       "description": "Singleton branch IP lock and HR policy defaults document."

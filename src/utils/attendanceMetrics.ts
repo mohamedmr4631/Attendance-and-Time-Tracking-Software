@@ -234,13 +234,13 @@ export function computeLiveEmployeeInsights(
         (l) =>
           l.employeeId === emp.id &&
           l.action === 'check_out' &&
-          l.timestamp &&
-          l.timestamp.toMillis() >= emp.lastCheckIn!
+          typeof l.timestamp === 'number' &&
+          l.timestamp >= emp.lastCheckIn!
       );
-      if (matchingCheckOut?.timestamp) {
+      if (typeof matchingCheckOut?.timestamp === 'number') {
         netWorkMs = Math.max(
           0,
-          matchingCheckOut.timestamp.toMillis() - emp.lastCheckIn - liveBreakMs
+          matchingCheckOut.timestamp - emp.lastCheckIn - liveBreakMs
         );
       }
     }
@@ -257,8 +257,8 @@ export function computeLiveEmployeeInsights(
     todayFirstCheckInMs = emp.lastCheckIn;
   }
   logs.forEach((l) => {
-    if (l.employeeId === emp.id && l.action === 'check_in' && l.timestamp) {
-      const t = l.timestamp.toMillis();
+    if (l.employeeId === emp.id && l.action === 'check_in' && typeof l.timestamp === 'number') {
+      const t = l.timestamp;
       if (toLocalDateInput(new Date(t)) === todayStr) {
         if (todayFirstCheckInMs === null || t < todayFirstCheckInMs) {
           todayFirstCheckInMs = t;

@@ -39,6 +39,24 @@ service cloud.firestore {
       return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
     }
 
+    function isValidPbkdf2Hash(val) {
+      return val is string && val.size() == 104 && val.matches('^pbkdf2\\$[a-f0-9]{32}\\$[a-f0-9]{64}$');
+    }
+
+    function isValidAppUser(data) {
+      return data.keys().hasAll(['username', 'usernameLower', 'role', 'roleTitle', 'employeeId', 'passwordHash', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['username', 'usernameLower', 'role', 'roleTitle', 'employeeId', 'passwordHash', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 60 &&
+        data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 60 &&
+        data.role in ['admin', 'user'] &&
+        data.roleTitle is string && data.roleTitle.size() <= 60 &&
+        isValidId(data.employeeId) &&
+        isValidPbkdf2Hash(data.passwordHash) &&
+        data.isActive is bool &&
+        data.createdAt is number && data.createdAt >= 0 &&
+        data.updatedAt is number && data.updatedAt >= 0;
+    }
+
     function isValidIpString(val) {
       return val is string && val.size() <= 64 && val.matches('^[0-9a-fA-F.:]*$');
     }
@@ -262,6 +280,17 @@ service cloud.firestore {
     match /test/connection {
       allow get: if resource == null || resource.id == 'connection';
       allow list, create, update, delete: if false;
+    }
+
+    // Application login accounts (salted PBKDF2-SHA256 hashes, strict schema)
+    match /app_users/{userId} {
+      allow get: if isValidId(userId) && (resource == null || existing().isActive is bool);
+      allow list: if request.query.limit <= 200;
+      allow create: if isValidId(userId) && isValidAppUser(incoming());
+      allow update: if isValidId(userId) && isValidAppUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().employeeId == existing().employeeId;
+      allow delete: if isValidId(userId) && existing().isActive is bool;
     }
 
     // Branch settings (schema-validated singleton)

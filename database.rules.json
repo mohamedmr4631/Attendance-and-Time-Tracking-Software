@@ -1,0 +1,43 @@
+{
+  "rules": {
+    "app_users": {
+      ".indexOn": ["usernameLower", "createdAt"],
+      "$userId": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChildren(['username', 'usernameLower', 'role', 'roleTitle', 'employeeId', 'passwordHash', 'isActive', 'createdAt', 'updatedAt']) && newData.child('username').isString() && newData.child('username').val().length >= 2 && newData.child('username').val().length <= 60 && (newData.child('role').val() === 'admin' || newData.child('role').val() === 'user') && newData.child('passwordHash').isString() && newData.child('passwordHash').val().matches(/^pbkdf2\\$[a-f0-9]{32}\\$[a-f0-9]{64}$/)"
+      },
+      ".read": true
+    },
+    "settings": {
+      "branch": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "branches": {
+      ".read": true,
+      ".write": true
+    },
+    "employees": {
+      ".indexOn": ["isActive", "branchId"],
+      ".read": true,
+      ".write": true
+    },
+    "attendance_logs": {
+      ".indexOn": ["timestamp", "employeeId"],
+      ".read": true,
+      ".write": true
+    },
+    "break_requests": {
+      ".indexOn": ["requestedAt", "employeeId", "status"],
+      ".read": true,
+      ".write": true
+    },
+    "attendance_requests": {
+      ".indexOn": ["requestedAt", "employeeId", "status"],
+      ".read": true,
+      ".write": true
+    }
+  }
+}

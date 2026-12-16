@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collection,
-  doc,
-  getDoc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
+  get,
+  onValue,
+  ref,
   serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
+  set,
+  update,
+} from 'firebase/database';
 import { Bell, BellRing, CheckCircle2, X, XCircle } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { EmployeeTerminal } from './components/EmployeeTerminal';
@@ -20,7 +15,7 @@ import { FirebaseProvider, useFirebaseAuth } from './components/FirebaseProvider
 import { LogsView } from './components/LogsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TopBar } from './components/TopBar';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db, handleDatabaseError, OperationType } from './firebase';
 import { ThemeProvider } from './hooks/useTheme';
 import {
   DEFAULT_HR_POLICY,
@@ -41,6 +36,15 @@ import {
   playNotificationChime,
 } from './utils/crypto';
 import { showBrowserNotification } from './utils/notifications';
+import {
+  mapRtdbRecord,
+  normalizeAttendanceLog,
+  normalizeAttendanceRequest,
+  normalizeBranch,
+  normalizeBranchSettings,
+  normalizeBreakRequest,
+  normalizeEmployee,
+} from './utils/rtdbHelpers';
 
 const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
   allowedIp: '',
@@ -54,7 +58,6 @@ const DEFAULT_BRANCH_SETTINGS: BranchSettings = {
 function AttendanceWorkspace() {
   const {
     user,
-    token,
     isAdmin,
     signOutUser,
     notificationPermission,
@@ -107,16 +110,16 @@ function AttendanceWorkspace() {
     void detectIp();
   }, [detectIp]);
 
-  // Ensure the logged-in user's linked employee document exists in Firestore
+  // Ensure non-admin employee's linked record exists in Realtime Database
   useEffect(() => {
-    if (!user) return;
-    const empRef = doc(db, 'employees', user.employeeId);
+    if (!user || isAdmin) return;
+    const empRef = ref(db, `employees/${user.employeeId}`);
     void (async () => {
       try {
-        const snap = await getDoc(empRef);
+        const snap = await get(empRef);
         if (!snap.exists()) {
           const defaultPinHash = await hashEmployeePin(user.employeeId, '0000');
-          await setDoc(empRef, {
+          await set(empRef, {
             name: user.username.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
             roleTitle: (user.roleTitle || 'موظف').slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX),
             pinHash: defaultPinHash,
@@ -132,7 +135,7 @@ function AttendanceWorkspace() {
         }
       } catch (err) {
         try {
-          handleFirestoreError(err, OperationType.WRITE, `employees/${user.employeeId}`);
+          handleDatabaseError(err, OperationType.WRITE, `employees/${user.employeeId}`);
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -140,39 +143,22 @@ function AttendanceWorkspace() {
         }
       }
     })();
-  }, [user]);
+  }, [user, isAdmin]);
 
-  // Branch settings listener
+  // Real-time branch settings listener (onValue)
   useEffect(() => {
     if (!user) return;
-    const branchRef = doc(db, 'settings', 'branch');
-    const unsub = onSnapshot(
+    const branchRef = ref(db, 'settings/branch');
+    const unsub = onValue(
       branchRef,
       async (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as BranchSettings;
-          setBranchSettings({
-            allowedIp: data.allowedIp ?? '',
-            branchName: data.branchName ?? 'الفرع الرئيسي',
-            shiftStart: data.shiftStart ?? DEFAULT_HR_POLICY.SHIFT_START,
-            graceMinutes:
-              typeof data.graceMinutes === 'number'
-                ? data.graceMinutes
-                : DEFAULT_HR_POLICY.GRACE_MINUTES,
-            maxBreakMinutes:
-              typeof data.maxBreakMinutes === 'number'
-                ? data.maxBreakMinutes
-                : DEFAULT_HR_POLICY.MAX_BREAK_MINUTES,
-            targetDailyHours:
-              typeof data.targetDailyHours === 'number'
-                ? data.targetDailyHours
-                : DEFAULT_HR_POLICY.TARGET_DAILY_HOURS,
-            updatedAt: data.updatedAt ?? null,
-            updatedBy: data.updatedBy,
-          });
+          setBranchSettings(
+            normalizeBranchSettings(snap.val() as Record<string, unknown>)
+          );
         } else if (isAdmin) {
           try {
-            await setDoc(branchRef, {
+            await set(branchRef, {
               allowedIp: '',
               branchName: 'الفرع الرئيسي',
               shiftStart: DEFAULT_HR_POLICY.SHIFT_START,
@@ -184,7 +170,7 @@ function AttendanceWorkspace() {
             });
           } catch (err) {
             try {
-              handleFirestoreError(err, OperationType.CREATE, 'settings/branch');
+              handleDatabaseError(err, OperationType.CREATE, 'settings/branch');
             } catch (wrapped) {
               setAsyncError(
                 wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -195,7 +181,7 @@ function AttendanceWorkspace() {
       },
       (err) => {
         try {
-          handleFirestoreError(err, OperationType.GET, 'settings/branch');
+          handleDatabaseError(err, OperationType.GET, 'settings/branch');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -207,23 +193,20 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user, isAdmin]);
 
-  // Multi-branch configurations & shifts listener
+  // Real-time multi-branch configurations & shifts listener (onValue)
   useEffect(() => {
     if (!user) return;
-    const branchesQuery = query(collection(db, 'branches'), limit(100));
-    const unsub = onSnapshot(
-      branchesQuery,
+    const branchesRef = ref(db, 'branches');
+    const unsub = onValue(
+      branchesRef,
       (snapshot) => {
-        const list: Branch[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Branch, 'id'>),
-        }));
+        const list = mapRtdbRecord(snapshot.val(), normalizeBranch);
         list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
         setBranches(list);
       },
       (err) => {
         try {
-          handleFirestoreError(err, OperationType.LIST, 'branches');
+          handleDatabaseError(err, OperationType.LIST, 'branches');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -235,33 +218,24 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user]);
 
-  // Employees directory listener
+  // Real-time employees directory listener (onValue)
   useEffect(() => {
     if (!user) return;
     setEmployeesLoading(true);
 
-    const empQuery = isAdmin
-      ? query(collection(db, 'employees'), limit(200))
-      : query(
-          collection(db, 'employees'),
-          where('isActive', '==', true),
-          limit(200)
-        );
-
-    const unsub = onSnapshot(
-      empQuery,
+    const empRef = ref(db, 'employees');
+    const unsub = onValue(
+      empRef,
       (snapshot) => {
-        const list: Employee[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Employee, 'id'>),
-        }));
+        const all = mapRtdbRecord(snapshot.val(), normalizeEmployee);
+        const list = isAdmin ? all : all.filter((e) => e.isActive);
         setEmployees(list);
         setEmployeesLoading(false);
       },
       (err) => {
         setEmployeesLoading(false);
         try {
-          handleFirestoreError(err, OperationType.LIST, 'employees');
+          handleDatabaseError(err, OperationType.LIST, 'employees');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -273,38 +247,27 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user, isAdmin]);
 
-  // Attendance logs listener
+  // Real-time attendance logs listener (onValue)
   useEffect(() => {
     if (!user) return;
     setLogsLoading(true);
 
-    const logsQuery = isAdmin
-      ? query(collection(db, 'attendance_logs'), orderBy('timestamp', 'desc'), limit(50))
-      : query(
-          collection(db, 'attendance_logs'),
-          where('employeeId', '==', user.employeeId),
-          limit(50)
-        );
-
-    const unsub = onSnapshot(
-      logsQuery,
+    const logsRef = ref(db, 'attendance_logs');
+    const unsub = onValue(
+      logsRef,
       (snapshot) => {
-        const list: AttendanceLog[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AttendanceLog, 'id'>),
-        }));
-        list.sort((a, b) => {
-          const tA = a.timestamp ? a.timestamp.toMillis() : 0;
-          const tB = b.timestamp ? b.timestamp.toMillis() : 0;
-          return tB - tA;
-        });
-        setLogs(list);
+        const all = mapRtdbRecord(snapshot.val(), normalizeAttendanceLog);
+        const filtered = isAdmin
+          ? all
+          : all.filter((l) => l.employeeId === user.employeeId);
+        filtered.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+        setLogs(filtered.slice(0, 50));
         setLogsLoading(false);
       },
       (err) => {
         setLogsLoading(false);
         try {
-          handleFirestoreError(err, OperationType.LIST, 'attendance_logs');
+          handleDatabaseError(err, OperationType.LIST, 'attendance_logs');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -316,32 +279,22 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user, isAdmin]);
 
-  // Real-time break permission requests listener
+  // Real-time break permission requests listener (onValue)
   useEffect(() => {
     if (!user) return;
 
-    const reqQuery = isAdmin
-      ? query(collection(db, 'break_requests'), orderBy('requestedAt', 'desc'), limit(50))
-      : query(
-          collection(db, 'break_requests'),
-          where('employeeId', '==', user.employeeId),
-          limit(50)
-        );
-
-    const unsub = onSnapshot(
-      reqQuery,
+    const reqRef = ref(db, 'break_requests');
+    const unsub = onValue(
+      reqRef,
       (snapshot) => {
-        const list: BreakRequest[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<BreakRequest, 'id'>),
-        }));
-        list.sort((a, b) => {
-          const tA = a.requestedAt ? a.requestedAt.toMillis() : 0;
-          const tB = b.requestedAt ? b.requestedAt.toMillis() : 0;
-          return tB - tA;
-        });
+        const all = mapRtdbRecord(snapshot.val(), normalizeBreakRequest);
+        const list = isAdmin
+          ? all
+          : all.filter((r) => r.employeeId === user.employeeId);
+        list.sort((a, b) => (b.requestedAt ?? 0) - (a.requestedAt ?? 0));
+        const recentList = list.slice(0, 50);
 
-        list.forEach((req) => {
+        recentList.forEach((req) => {
           if (
             req.employeeId === user.employeeId &&
             !req.notified &&
@@ -366,11 +319,11 @@ function AttendanceWorkspace() {
           }
         });
 
-        setBreakRequests(list);
+        setBreakRequests(recentList);
       },
       (err) => {
         try {
-          handleFirestoreError(err, OperationType.LIST, 'break_requests');
+          handleDatabaseError(err, OperationType.LIST, 'break_requests');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -382,36 +335,22 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user, isAdmin]);
 
-  // Real-time missed punch, permission & leave requests listener
+  // Real-time missed punch, permission & leave requests listener (onValue)
   useEffect(() => {
     if (!user) return;
 
-    const reqQuery = isAdmin
-      ? query(
-          collection(db, 'attendance_requests'),
-          orderBy('requestedAt', 'desc'),
-          limit(50)
-        )
-      : query(
-          collection(db, 'attendance_requests'),
-          where('employeeId', '==', user.employeeId),
-          limit(50)
-        );
-
-    const unsub = onSnapshot(
-      reqQuery,
+    const reqRef = ref(db, 'attendance_requests');
+    const unsub = onValue(
+      reqRef,
       (snapshot) => {
-        const list: AttendanceRequest[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AttendanceRequest, 'id'>),
-        }));
-        list.sort((a, b) => {
-          const tA = a.requestedAt ? a.requestedAt.toMillis() : 0;
-          const tB = b.requestedAt ? b.requestedAt.toMillis() : 0;
-          return tB - tA;
-        });
+        const all = mapRtdbRecord(snapshot.val(), normalizeAttendanceRequest);
+        const list = isAdmin
+          ? all
+          : all.filter((r) => r.employeeId === user.employeeId);
+        list.sort((a, b) => (b.requestedAt ?? 0) - (a.requestedAt ?? 0));
+        const recentList = list.slice(0, 50);
 
-        list.forEach((req) => {
+        recentList.forEach((req) => {
           const key = `att_${req.id}`;
           if (
             req.employeeId === user.employeeId &&
@@ -438,11 +377,11 @@ function AttendanceWorkspace() {
           }
         });
 
-        setAttendanceRequests(list);
+        setAttendanceRequests(recentList);
       },
       (err) => {
         try {
-          handleFirestoreError(err, OperationType.LIST, 'attendance_requests');
+          handleDatabaseError(err, OperationType.LIST, 'attendance_requests');
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -483,13 +422,13 @@ function AttendanceWorkspace() {
 
   const handleAcknowledgeNotification = async (reqId: string) => {
     try {
-      await updateDoc(doc(db, 'break_requests', reqId), {
+      await update(ref(db, `break_requests/${reqId}`), {
         notified: true,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `break_requests/${reqId}`);
+        handleDatabaseError(err, OperationType.UPDATE, `break_requests/${reqId}`);
       } catch (wrapped) {
         setAsyncError(
           wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -500,13 +439,13 @@ function AttendanceWorkspace() {
 
   const handleAcknowledgeAttendanceNotification = async (reqId: string) => {
     try {
-      await updateDoc(doc(db, 'attendance_requests', reqId), {
+      await update(ref(db, `attendance_requests/${reqId}`), {
         notified: true,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `attendance_requests/${reqId}`);
+        handleDatabaseError(err, OperationType.UPDATE, `attendance_requests/${reqId}`);
       } catch (wrapped) {
         setAsyncError(
           wrapped instanceof Error ? wrapped : new Error(String(wrapped))
@@ -515,7 +454,7 @@ function AttendanceWorkspace() {
     }
   };
 
-  if (!user || !token) return null;
+  if (!user) return null;
 
   const effectiveTab: AppTab = isAdmin
     ? 'admin'
@@ -600,7 +539,7 @@ function AttendanceWorkspace() {
                       {isApproved
                         ? `وافق المدير (${notif.reviewedBy ?? 'الإدارة'}) على استراحتك — بدأ وقت البريك الآن (${
                             notif.reviewedAt
-                              ? formatTimestampAr(notif.reviewedAt.toDate())
+                              ? formatTimestampAr(notif.reviewedAt)
                               : ''
                           }).`
                         : `قام المدير (${notif.reviewedBy ?? 'الإدارة'}) برفض طلب البريك في هذا الوقت.`}
@@ -682,7 +621,6 @@ function AttendanceWorkspace() {
         <main className="flex-1 w-full flex flex-col">
           <AdminDashboard
             currentUser={user}
-            authToken={token}
             employees={employees}
             employeesLoading={employeesLoading}
             branchSettings={branchSettings}

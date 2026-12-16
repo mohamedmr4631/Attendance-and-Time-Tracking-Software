@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  collection,
-  doc,
+  push,
+  ref,
   serverTimestamp,
-  setDoc,
-  writeBatch,
-} from 'firebase/firestore';
+  set,
+  update,
+} from 'firebase/database';
 import {
   AlertCircle,
   CalendarPlus,
@@ -21,7 +21,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db, handleDatabaseError, OperationType } from '../firebase';
 import {
   DEFAULT_HR_POLICY,
   SCHEMA_LIMITS,
@@ -336,12 +336,12 @@ export function EmployeeTerminal({
 
     setSubmittingAction('request_break');
     try {
-      const reqRef = doc(collection(db, 'break_requests'));
+      const reqRef = push(ref(db, 'break_requests'));
       const cleanReason = breakReason
         .trim()
         .slice(0, SCHEMA_LIMITS.BREAK_REASON_MAX);
 
-      await setDoc(reqRef, {
+      await set(reqRef, {
         employeeId: selectedEmp.id,
         employeeName: selectedEmp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
         reason: cleanReason,
@@ -361,7 +361,7 @@ export function EmployeeTerminal({
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.CREATE, 'break_requests');
+        handleDatabaseError(err, OperationType.CREATE, 'break_requests');
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -433,48 +433,56 @@ export function EmployeeTerminal({
         nextUpdates.lastBreakStart = null;
       }
 
-      const batch = writeBatch(db);
-      const empRef = doc(db, 'employees', selectedEmp.id);
-      const logRef = doc(collection(db, 'attendance_logs'));
-
-      batch.update(empRef, {
-        ...nextUpdates,
-        updatedAt: serverTimestamp(),
-      });
+      const logRef = push(ref(db, 'attendance_logs'));
+      const logKey = logRef.key;
+      if (!logKey) {
+        throw new Error('Failed to generate attendance log key');
+      }
 
       const safeIp = SCHEMA_LIMITS.IP_PATTERN.test(currentIp)
         ? currentIp.slice(0, SCHEMA_LIMITS.IP_MAX)
         : '';
 
-      batch.set(logRef, {
-        employeeId: selectedEmp.id,
-        employeeName: selectedEmp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
-        action,
-        ip: safeIp,
-        deviceId: deviceId.slice(0, SCHEMA_LIMITS.DEVICE_ID_MAX),
-        createdByUid: currentUser.id,
-        branchId: effectiveBranchId,
-        branchName: effectiveBranchName.slice(0, SCHEMA_LIMITS.BRANCH_NAME_MAX),
-        distanceMeters: geoCheck ? geoCheck.distanceMeters : null,
-        allowedRadiusMeters: geoCheck ? geoCheck.radiusMeters : null,
-        geoAccuracyMeters: geoCheck ? geoCheck.accuracyMeters : null,
-        employeeCoords: geoCheck
-          ? { lat: geoCheck.fix.lat, lng: geoCheck.fix.lng }
-          : null,
-        timestamp: serverTimestamp(),
-      });
+      const updates: Record<string, unknown> = {
+        [`employees/${selectedEmp.id}/status`]: nextUpdates.status,
+        [`employees/${selectedEmp.id}/deviceId`]: nextUpdates.deviceId,
+        [`employees/${selectedEmp.id}/lastCheckIn`]: nextUpdates.lastCheckIn,
+        [`employees/${selectedEmp.id}/lastBreakStart`]: nextUpdates.lastBreakStart,
+        [`employees/${selectedEmp.id}/totalBreakMs`]: nextUpdates.totalBreakMs,
+        [`employees/${selectedEmp.id}/updatedAt`]: serverTimestamp(),
+        [`attendance_logs/${logKey}`]: {
+          employeeId: selectedEmp.id,
+          employeeName: selectedEmp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
+          action,
+          ip: safeIp,
+          deviceId: deviceId.slice(0, SCHEMA_LIMITS.DEVICE_ID_MAX),
+          createdByUid: currentUser.id,
+          branchId: effectiveBranchId,
+          branchName: effectiveBranchName.slice(0, SCHEMA_LIMITS.BRANCH_NAME_MAX),
+          distanceMeters: geoCheck ? geoCheck.distanceMeters : null,
+          allowedRadiusMeters: geoCheck ? geoCheck.radiusMeters : null,
+          geoAccuracyMeters: geoCheck ? geoCheck.accuracyMeters : null,
+          employeeCoords: geoCheck
+            ? { lat: geoCheck.fix.lat, lng: geoCheck.fix.lng }
+            : null,
+          timestamp: serverTimestamp(),
+        },
+      };
+
+      if (nextUpdates.lastCheckOut !== undefined) {
+        updates[`employees/${selectedEmp.id}/lastCheckOut`] =
+          nextUpdates.lastCheckOut;
+      }
 
       if (action === 'break_end' || action === 'check_out') {
         activeApprovedBreakReqs.forEach((req) => {
-          batch.update(doc(db, 'break_requests', req.id), {
-            status: 'completed',
-            notified: true,
-            updatedAt: serverTimestamp(),
-          });
+          updates[`break_requests/${req.id}/status`] = 'completed';
+          updates[`break_requests/${req.id}/notified`] = true;
+          updates[`break_requests/${req.id}/updatedAt`] = serverTimestamp();
         });
       }
 
-      await batch.commit();
+      await update(ref(db), updates);
 
       const successLabels: Record<'check_in' | 'break_end' | 'check_out', string> = {
         check_in: 'تم تسجيل الدخول بنجاح',
@@ -493,7 +501,7 @@ export function EmployeeTerminal({
       setPin('');
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.WRITE, `employees/${selectedEmp.id}`);
+        handleDatabaseError(err, OperationType.WRITE, `employees/${selectedEmp.id}`);
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -550,8 +558,8 @@ export function EmployeeTerminal({
 
     setReqSubmitting(true);
     try {
-      const reqRef = doc(collection(db, 'attendance_requests'));
-      await setDoc(reqRef, {
+      const reqRef = push(ref(db, 'attendance_requests'));
+      await set(reqRef, {
         employeeId: selectedEmp.id,
         employeeName: selectedEmp.name.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
         type: reqType,
@@ -575,7 +583,7 @@ export function EmployeeTerminal({
       });
     } catch (err) {
       try {
-        handleFirestoreError(err, OperationType.CREATE, 'attendance_requests');
+        handleDatabaseError(err, OperationType.CREATE, 'attendance_requests');
       } catch (wrapped) {
         setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
@@ -780,7 +788,7 @@ export function EmployeeTerminal({
                   </div>
                   <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
                     {pendingBreakReq.requestedAt
-                      ? formatTimestampAr(pendingBreakReq.requestedAt.toDate())
+                      ? formatTimestampAr(pendingBreakReq.requestedAt)
                       : 'الآن'}
                   </span>
                 </div>
@@ -1014,7 +1022,7 @@ export function EmployeeTerminal({
                       </span>
                     </div>
                     <div className="text-left shrink-0 font-mono tabular-nums text-slate-600 dark:text-[#edeff2]/65" dir="ltr">
-                      {log.timestamp ? formatTimestampAr(log.timestamp.toDate()) : '—'}
+                      {log.timestamp ? formatTimestampAr(log.timestamp) : '—'}
                     </div>
                   </li>
                 ))}
