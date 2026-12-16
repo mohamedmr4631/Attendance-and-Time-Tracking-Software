@@ -21,7 +21,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { db, handleDatabaseError, OperationType } from '../firebase';
+import { db, formatDatabaseErrorAr, OperationType } from '../firebase';
 import {
   DEFAULT_HR_POLICY,
   SCHEMA_LIMITS,
@@ -95,7 +95,6 @@ export function EmployeeTerminal({
   const [geoChecking, setGeoChecking] = useState(false);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
 
   // Secondary modal for missed punch / permission / leave requests
   const [requestsModalOpen, setRequestsModalOpen] = useState(false);
@@ -105,10 +104,6 @@ export function EmployeeTerminal({
   const [reqReason, setReqReason] = useState('');
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqFeedback, setReqFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-
-  if (asyncError) {
-    throw asyncError;
-  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
@@ -360,11 +355,10 @@ export function EmployeeTerminal({
         text: `تم إرسال طلب استئذان البريك إلى المدير — ${formatTimestampAr(Date.now())}`,
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.CREATE, 'break_requests');
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(err, OperationType.CREATE, 'break_requests'),
+      });
     } finally {
       setSubmittingAction(null);
     }
@@ -500,11 +494,14 @@ export function EmployeeTerminal({
       });
       setPin('');
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.WRITE, `employees/${selectedEmp.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.WRITE,
+          `employees/${selectedEmp.id}`
+        ),
+      });
     } finally {
       setSubmittingAction(null);
     }
@@ -582,11 +579,14 @@ export function EmployeeTerminal({
         text: 'تم إرسال الطلب إلى المدير للمراجعة بنجاح.',
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.CREATE, 'attendance_requests');
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setReqFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.CREATE,
+          'attendance_requests'
+        ),
+      });
     } finally {
       setReqSubmitting(false);
     }

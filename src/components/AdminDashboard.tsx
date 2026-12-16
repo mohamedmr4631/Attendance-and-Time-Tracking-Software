@@ -38,7 +38,7 @@ import {
 import {
   auth,
   db,
-  handleDatabaseError,
+  formatDatabaseErrorAr,
   OperationType,
   provisionFirebaseAuthUser,
 } from '../firebase';
@@ -228,7 +228,6 @@ export function AdminDashboard({
   const [editingPinValue, setEditingPinValue] = useState('');
   const [confirmDeleteEmpId, setConfirmDeleteEmpId] = useState<string | null>(null);
   const [busyEmpId, setBusyEmpId] = useState<string | null>(null);
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
 
   // تقارير الفترات الزمنية (ملخص / يومي / تفصيلي)
   const [reportMode, setReportMode] = useState<PeriodReportMode>('summary');
@@ -254,9 +253,7 @@ export function AdminDashboard({
     text: string;
   } | null>(null);
 
-  if (asyncError) {
-    throw asyncError;
-  }
+
 
   useEffect(() => {
     setBranchNameInput(branchSettings.branchName);
@@ -1006,11 +1003,10 @@ export function AdminDashboard({
         text: `${downloadCsv ? 'تم توليد وتصدير' : 'تم عرض'} التقرير الشامل (${scopeLabel}) من ${reportFromDate} إلى ${reportToDate} (${rows.length} موظف، ${filteredLogs.length} حركة)${capWarning}.`,
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.LIST, 'attendance_logs');
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setPeriodReportFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(err, OperationType.LIST, 'attendance_logs'),
+      });
     } finally {
       setPeriodReportLoading(false);
     }
@@ -1087,11 +1083,14 @@ export function AdminDashboard({
         });
       }
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `break_requests/${req.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setRequestFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.UPDATE,
+          `break_requests/${req.id}`
+        ),
+      });
     } finally {
       setBusyRequestId(null);
     }
@@ -1192,11 +1191,14 @@ export function AdminDashboard({
         text: `تم اعتماد طلب "${req.employeeName}" (${getAttendanceRequestTypeLabelAr(req.type)}) وتحديث السجل بنجاح.`,
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `attendance_requests/${req.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setAttRequestFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.UPDATE,
+          `attendance_requests/${req.id}`
+        ),
+      });
     } finally {
       setBusyAttReqId(null);
     }
@@ -1541,11 +1543,10 @@ export function AdminDashboard({
       });
       resetBranchEditor();
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.WRITE, 'branches');
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setBranchFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(err, OperationType.WRITE, 'branches'),
+      });
     } finally {
       setSavingBranch(false);
     }
@@ -1562,11 +1563,14 @@ export function AdminDashboard({
       setConfirmDeleteBranchId(null);
       setBranchFeedback({ ok: true, text: 'تم حذف الفرع بنجاح.' });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.DELETE, `branches/${branchId}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setBranchFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.DELETE,
+          `branches/${branchId}`
+        ),
+      });
     } finally {
       setBusyBranchId(null);
     }
@@ -1798,11 +1802,10 @@ export function AdminDashboard({
         text: 'تم حفظ إعدادات شبكة الفرع وسياسة الدوام والبريك بنجاح.',
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.WRITE, 'settings/branch');
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setSettingsFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(err, OperationType.WRITE, 'settings/branch'),
+      });
     } finally {
       setSettingsSaving(false);
     }
@@ -1888,11 +1891,14 @@ export function AdminDashboard({
       });
       setEditingHrEmp(null);
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `employees/${editingHrEmp.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setAccountFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.UPDATE,
+          `employees/${editingHrEmp.id}`
+        ),
+      });
     } finally {
       setSavingHrEmp(false);
     }
@@ -1906,11 +1912,14 @@ export function AdminDashboard({
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `employees/${emp.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setAccountFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.UPDATE,
+          `employees/${emp.id}`
+        ),
+      });
     } finally {
       setBusyEmpId(null);
     }
@@ -1940,11 +1949,14 @@ export function AdminDashboard({
       setEditingPinValue('');
       setAccountFeedback({ ok: true, text: `تم تحديث رمز PIN للموظف "${emp.name}".` });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `employees/${emp.id}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setAccountFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.UPDATE,
+          `employees/${emp.id}`
+        ),
+      });
     } finally {
       setBusyEmpId(null);
     }
@@ -1956,11 +1968,14 @@ export function AdminDashboard({
       await remove(ref(db, `employees/${empId}`));
       setConfirmDeleteEmpId(null);
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.DELETE, `employees/${empId}`);
-      } catch (wrapped) {
-        setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      setAccountFeedback({
+        ok: false,
+        text: formatDatabaseErrorAr(
+          err,
+          OperationType.DELETE,
+          `employees/${empId}`
+        ),
+      });
     } finally {
       setBusyEmpId(null);
     }

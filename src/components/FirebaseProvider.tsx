@@ -190,6 +190,15 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const safelyFetchLegacyUidNode = async (): Promise<unknown> => {
+      try {
+        const legacySnap = await get(ref(db, `users/${firebaseUser.uid}`));
+        return legacySnap.exists() ? legacySnap.val() : null;
+      } catch {
+        return null;
+      }
+    };
+
     const userNodeRef = ref(db, `app_users/${firebaseUser.uid}`);
     const unsub = onValue(
       userNodeRef,
@@ -203,7 +212,16 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
         // Missing node, non-object value (true / "" / null), or missing explicit role -> fallback lookup
         const allUsersVal = await safelyFetchAllAppUsers();
-        await applyResolution(uidVal, allUsersVal);
+        if (allUsersVal !== null) {
+          await applyResolution(uidVal, allUsersVal);
+          return;
+        }
+
+        const legacyUidVal = await safelyFetchLegacyUidNode();
+        await applyResolution(
+          hasClearUidRoleRecord(legacyUidVal) ? legacyUidVal : uidVal,
+          null
+        );
       },
       async (err) => {
         console.error(`RTDB app_users/${firebaseUser.uid} listener error:`, err);
@@ -215,6 +233,12 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
         if (allUsersVal !== null || fbEmail === OWNER_ADMIN_EMAIL) {
           await applyResolution(null, allUsersVal);
+          return;
+        }
+
+        const legacyUidVal = await safelyFetchLegacyUidNode();
+        if (hasClearUidRoleRecord(legacyUidVal)) {
+          await applyResolution(legacyUidVal, null);
           return;
         }
 

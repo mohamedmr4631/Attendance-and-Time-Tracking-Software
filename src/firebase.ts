@@ -6,7 +6,7 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { get, getDatabase, ref } from 'firebase/database';
+import { getDatabase, onValue, ref } from 'firebase/database';
 
 const env = import.meta.env;
 
@@ -109,11 +109,11 @@ export interface DatabaseErrorInfo {
   };
 }
 
-export function handleDatabaseError(
+export function logDatabaseError(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
+): DatabaseErrorInfo {
   const errInfo: DatabaseErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -132,21 +132,52 @@ export function handleDatabaseError(
     path,
   };
   console.error('Realtime Database Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+export function formatDatabaseErrorAr(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): string {
+  const info = logDatabaseError(error, operationType, path);
+  const raw = info.error.toLowerCase();
+  if (raw.includes('permission_denied') || raw.includes('permission denied')) {
+    return `تم رفض الصلاحية في Firebase Realtime Database عند المسار (${path ?? '—'}). يرجى مراجعة قواعد قاعدة البيانات (database.rules.json) في لوحة Firebase.`;
+  }
+  if (raw.includes('offline') || raw.includes('network') || raw.includes('unavailable')) {
+    return 'تعذر الاتصال بقاعدة بيانات Firebase Realtime Database. يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.';
+  }
+  return `تعذر تنفيذ العملية في قاعدة البيانات (${path ?? '—'}). يرجى المحاولة مجدداً.`;
+}
+
+export function handleDatabaseError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo = logDatabaseError(error, operationType, path);
   throw new Error(JSON.stringify(errInfo));
 }
 
 export const handleFirestoreError = handleDatabaseError;
 
-export async function testConnection(): Promise<void> {
+export function testConnection(): void {
+  if (typeof window === 'undefined') return;
   try {
-    await get(ref(db, '.info/connected'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('offline')) {
-      console.error(
-        'Please check your Firebase Realtime Database configuration: client is offline.'
-      );
-    }
+    const connectedRef = ref(db, '.info/connected');
+    const unsub = onValue(
+      connectedRef,
+      () => {
+        unsub();
+      },
+      () => {
+        unsub();
+      }
+    );
+  } catch {
+    // Non-fatal startup probe
   }
 }
 
-void testConnection();
+testConnection();

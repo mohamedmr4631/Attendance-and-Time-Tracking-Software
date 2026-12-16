@@ -7,7 +7,14 @@ import {
   set,
   update,
 } from 'firebase/database';
-import { Bell, BellRing, CheckCircle2, X, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  BellRing,
+  CheckCircle2,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { EmployeeTerminal } from './components/EmployeeTerminal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -15,7 +22,7 @@ import { FirebaseProvider, useFirebaseAuth } from './components/FirebaseProvider
 import { LogsView } from './components/LogsView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { TopBar } from './components/TopBar';
-import { db, handleDatabaseError, OperationType } from './firebase';
+import { db, formatDatabaseErrorAr, OperationType } from './firebase';
 import { ThemeProvider } from './hooks/useTheme';
 import {
   DEFAULT_HR_POLICY,
@@ -83,12 +90,16 @@ function AttendanceWorkspace() {
   const [logsLoading, setLogsLoading] = useState(true);
   const [breakRequests, setBreakRequests] = useState<BreakRequest[]>([]);
   const [attendanceRequests, setAttendanceRequests] = useState<AttendanceRequest[]>([]);
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
+  const [dbNotice, setDbNotice] = useState<string | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
 
-  if (asyncError) {
-    throw asyncError;
-  }
+  const reportDbNotice = useCallback(
+    (err: unknown, op: OperationType, path: string) => {
+      const readable = formatDatabaseErrorAr(err, op, path);
+      setDbNotice((prev) => prev ?? readable);
+    },
+    []
+  );
 
   const detectIp = useCallback(async () => {
     setIpLoading(true);
@@ -121,7 +132,10 @@ function AttendanceWorkspace() {
           const defaultPinHash = await hashEmployeePin(user.employeeId, '0000');
           await set(empRef, {
             name: user.username.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
-            roleTitle: (user.roleTitle || 'موظف').slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX),
+            roleTitle: (user.roleTitle || 'موظف').slice(
+              0,
+              SCHEMA_LIMITS.ROLE_TITLE_MAX
+            ),
             pinHash: defaultPinHash,
             status: 'out',
             deviceId: null,
@@ -134,16 +148,10 @@ function AttendanceWorkspace() {
           });
         }
       } catch (err) {
-        try {
-          handleDatabaseError(err, OperationType.WRITE, `employees/${user.employeeId}`);
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.WRITE, `employees/${user.employeeId}`);
       }
     })();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   // Real-time branch settings listener (onValue)
   useEffect(() => {
@@ -169,29 +177,17 @@ function AttendanceWorkspace() {
               updatedBy: user.id,
             });
           } catch (err) {
-            try {
-              handleDatabaseError(err, OperationType.CREATE, 'settings/branch');
-            } catch (wrapped) {
-              setAsyncError(
-                wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-              );
-            }
+            reportDbNotice(err, OperationType.CREATE, 'settings/branch');
           }
         }
       },
       (err) => {
-        try {
-          handleDatabaseError(err, OperationType.GET, 'settings/branch');
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.GET, 'settings/branch');
       }
     );
 
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   // Real-time multi-branch configurations & shifts listener (onValue)
   useEffect(() => {
@@ -205,18 +201,12 @@ function AttendanceWorkspace() {
         setBranches(list);
       },
       (err) => {
-        try {
-          handleDatabaseError(err, OperationType.LIST, 'branches');
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.LIST, 'branches');
       }
     );
 
     return () => unsub();
-  }, [user]);
+  }, [user, reportDbNotice]);
 
   // Real-time employees directory listener (admin sees all; employee sees only own record)
   useEffect(() => {
@@ -234,13 +224,7 @@ function AttendanceWorkspace() {
         },
         (err) => {
           setEmployeesLoading(false);
-          try {
-            handleDatabaseError(err, OperationType.LIST, 'employees');
-          } catch (wrapped) {
-            setAsyncError(
-              wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-            );
-          }
+          reportDbNotice(err, OperationType.LIST, 'employees');
         }
       );
 
@@ -264,22 +248,12 @@ function AttendanceWorkspace() {
       },
       (err) => {
         setEmployeesLoading(false);
-        try {
-          handleDatabaseError(
-            err,
-            OperationType.GET,
-            `employees/${user.employeeId}`
-          );
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.GET, `employees/${user.employeeId}`);
       }
     );
 
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   // Real-time attendance logs listener (onValue)
   useEffect(() => {
@@ -300,18 +274,12 @@ function AttendanceWorkspace() {
       },
       (err) => {
         setLogsLoading(false);
-        try {
-          handleDatabaseError(err, OperationType.LIST, 'attendance_logs');
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.LIST, 'attendance_logs');
       }
     );
 
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   // Real-time break permission requests listener (onValue)
   useEffect(() => {
@@ -356,18 +324,12 @@ function AttendanceWorkspace() {
         setBreakRequests(recentList);
       },
       (err) => {
-        try {
-          handleDatabaseError(err, OperationType.LIST, 'break_requests');
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.LIST, 'break_requests');
       }
     );
 
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   // Real-time missed punch, permission & leave requests listener (onValue)
   useEffect(() => {
@@ -414,18 +376,12 @@ function AttendanceWorkspace() {
         setAttendanceRequests(recentList);
       },
       (err) => {
-        try {
-          handleDatabaseError(err, OperationType.LIST, 'attendance_requests');
-        } catch (wrapped) {
-          setAsyncError(
-            wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-          );
-        }
+        reportDbNotice(err, OperationType.LIST, 'attendance_requests');
       }
     );
 
     return () => unsub();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, reportDbNotice]);
 
   const unreadNotifications = useMemo(() => {
     if (!user) return [];
@@ -461,13 +417,7 @@ function AttendanceWorkspace() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `break_requests/${reqId}`);
-      } catch (wrapped) {
-        setAsyncError(
-          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-        );
-      }
+      reportDbNotice(err, OperationType.UPDATE, `break_requests/${reqId}`);
     }
   };
 
@@ -478,13 +428,7 @@ function AttendanceWorkspace() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      try {
-        handleDatabaseError(err, OperationType.UPDATE, `attendance_requests/${reqId}`);
-      } catch (wrapped) {
-        setAsyncError(
-          wrapped instanceof Error ? wrapped : new Error(String(wrapped))
-        );
-      }
+      reportDbNotice(err, OperationType.UPDATE, `attendance_requests/${reqId}`);
     }
   };
 
@@ -497,6 +441,7 @@ function AttendanceWorkspace() {
       : activeTab;
 
   const hasBanners =
+    Boolean(dbNotice) ||
     (notificationPermission === 'default' && !notifBannerDismissed) ||
     unreadNotifications.length > 0 ||
     unreadAttendanceNotifications.length > 0;
@@ -509,11 +454,31 @@ function AttendanceWorkspace() {
         isAdmin={isAdmin}
         username={user.username}
         pendingBreakCount={pendingBreakCount}
-        onSignOut={signOutUser}
+        onSignOut={() => void signOutUser()}
       />
 
       {hasBanners && (
         <div className="w-full px-4 sm:px-6 lg:px-10 pt-3 space-y-2">
+          {dbNotice && (
+            <div
+              role="alert"
+              className="rounded-[4px] border border-amber-200 bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-200 px-4 py-2.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 text-xs leading-relaxed">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>{dbNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDbNotice(null)}
+                aria-label="إغلاق التنبيه"
+                className="p-1.5 text-amber-600 hover:text-amber-900 dark:text-amber-300 dark:hover:text-white rounded-[2px] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {notificationPermission === 'default' && !notifBannerDismissed && (
             <div className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[4px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-[#edeff2]/80">
