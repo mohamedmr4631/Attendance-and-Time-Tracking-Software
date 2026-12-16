@@ -166,15 +166,33 @@ export function testConnection(): void {
   if (typeof window === 'undefined') return;
   try {
     const connectedRef = ref(db, '.info/connected');
-    const unsub = onValue(
+    let unsub: (() => void) | undefined;
+    let shouldUnsubscribe = false;
+
+    const cleanup = () => {
+      if (unsub) {
+        const fn = unsub;
+        unsub = undefined;
+        fn();
+      } else {
+        shouldUnsubscribe = true;
+      }
+    };
+
+    unsub = onValue(
       connectedRef,
       () => {
-        unsub();
+        cleanup();
       },
       () => {
-        unsub();
-      }
+        cleanup();
+      },
+      { onlyOnce: true }
     );
+
+    if (shouldUnsubscribe) {
+      cleanup();
+    }
   } catch {
     // Non-fatal startup probe
   }
