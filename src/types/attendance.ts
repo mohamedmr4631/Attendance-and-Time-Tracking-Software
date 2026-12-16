@@ -1,7 +1,7 @@
 export type EmployeeStatus = 'working' | 'break' | 'out';
 export type AttendanceAction = 'check_in' | 'break_start' | 'break_end' | 'check_out';
 export type AppTab = 'employee' | 'admin' | 'logs';
-export type UserRole = 'admin' | 'user';
+export type UserRole = 'admin' | 'employee';
 export type BreakRequestStatus = 'pending' | 'approved' | 'rejected' | 'completed';
 
 export type AttendanceRequestType =
@@ -15,6 +15,7 @@ export type AttendanceRequestStatus = 'pending' | 'approved' | 'rejected';
 
 export interface SessionUser {
   id: string;
+  email: string;
   username: string;
   role: UserRole;
   roleTitle: string;
@@ -22,11 +23,6 @@ export interface SessionUser {
   isActive: boolean;
   createdAt: number;
   updatedAt: number;
-}
-
-export interface StoredAppUser extends SessionUser {
-  usernameLower: string;
-  passwordHash: string;
 }
 
 export const SCHEMA_LIMITS = {
@@ -43,9 +39,10 @@ export const SCHEMA_LIMITS = {
   ROLE_TITLE_MAX: 60,
   USERNAME_MIN: 2,
   USERNAME_MAX: 60,
-  PASSWORD_MIN: 4,
+  EMAIL_MAX: 120,
+  EMAIL_PATTERN: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  PASSWORD_MIN: 6,
   PASSWORD_MAX: 100,
-  PASSWORD_HASH_PATTERN: /^pbkdf2\$[a-f0-9]{32}\$[a-f0-9]{64}$/,
   PIN_MIN: 4,
   PIN_MAX: 12,
   SHA256_LENGTH: 64,

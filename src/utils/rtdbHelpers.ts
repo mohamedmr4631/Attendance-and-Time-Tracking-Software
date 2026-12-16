@@ -7,7 +7,7 @@ import {
   type BranchShift,
   type BreakRequest,
   type Employee,
-  type StoredAppUser,
+  type SessionUser,
 } from '../types/attendance';
 import { normalizeUsername } from './crypto';
 
@@ -28,27 +28,33 @@ export function mapRtdbRecord<T>(
   val: unknown,
   normalizer: (id: string, raw: Record<string, unknown>) => T
 ): T[] {
-  if (!val || typeof val !== 'object') return [];
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return [];
   return Object.entries(val as Record<string, unknown>)
-    .filter(([, item]) => Boolean(item && typeof item === 'object'))
+    .filter(
+      ([, item]) =>
+        Boolean(item && typeof item === 'object' && !Array.isArray(item))
+    )
     .map(([id, item]) => normalizer(id, item as Record<string, unknown>));
 }
 
 export function normalizeAppUser(
   id: string,
   raw: Record<string, unknown>
-): StoredAppUser {
-  const cleanName = normalizeUsername(
-    typeof raw.username === 'string' ? raw.username : ''
-  );
-  const role = raw.role === 'admin' ? 'admin' : 'user';
+): SessionUser {
+  const rawEmail =
+    typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : '';
+  const fallbackName = rawEmail ? rawEmail.split('@')[0] : 'مستخدم';
+  const cleanName =
+    normalizeUsername(typeof raw.username === 'string' ? raw.username : '') ||
+    fallbackName;
+  const rawRole =
+    typeof raw.role === 'string' ? raw.role.trim().toLowerCase() : '';
+  const role: SessionUser['role'] =
+    rawRole === 'admin' ? 'admin' : 'employee';
   return {
     id,
+    email: rawEmail,
     username: cleanName,
-    usernameLower:
-      typeof raw.usernameLower === 'string' && raw.usernameLower.trim()
-        ? raw.usernameLower.toLowerCase()
-        : cleanName.toLowerCase(),
     role,
     roleTitle:
       typeof raw.roleTitle === 'string' && raw.roleTitle.trim()
@@ -60,7 +66,6 @@ export function normalizeAppUser(
       typeof raw.employeeId === 'string' && raw.employeeId.trim()
         ? raw.employeeId
         : id,
-    passwordHash: typeof raw.passwordHash === 'string' ? raw.passwordHash : '',
     isActive: raw.isActive !== false,
     createdAt: toEpochMs(raw.createdAt) ?? 0,
     updatedAt: toEpochMs(raw.updatedAt) ?? 0,

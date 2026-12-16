@@ -1,43 +1,46 @@
 {
   "rules": {
     "app_users": {
-      ".indexOn": ["usernameLower", "createdAt"],
-      "$userId": {
-        ".read": true,
-        ".write": true,
-        ".validate": "newData.hasChildren(['username', 'usernameLower', 'role', 'roleTitle', 'employeeId', 'passwordHash', 'isActive', 'createdAt', 'updatedAt']) && newData.child('username').isString() && newData.child('username').val().length >= 2 && newData.child('username').val().length <= 60 && (newData.child('role').val() === 'admin' || newData.child('role').val() === 'user') && newData.child('passwordHash').isString() && newData.child('passwordHash').val().matches(/^pbkdf2\\$[a-f0-9]{32}\\$[a-f0-9]{64}$/)"
-      },
-      ".read": true
+      ".indexOn": ["email", "role", "createdAt"],
+      ".read": "auth != null",
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['role']) && (newData.child('role').val() === 'admin' || newData.child('role').val() === 'employee') && (!newData.hasChild('isActive') || newData.child('isActive').isBoolean()) && !newData.hasChild('passwordHash'))"
+      }
     },
     "settings": {
       "branch": {
-        ".read": true,
-        ".write": true
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))"
       }
     },
     "branches": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))"
     },
     "employees": {
       ".indexOn": ["isActive", "branchId"],
-      ".read": true,
-      ".write": true
+      ".read": "auth != null && (auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))",
+      "$empId": {
+        ".read": "auth != null && ($empId === auth.uid || $empId === root.child('app_users').child(auth.uid).child('employeeId').val() || auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))",
+        ".write": "auth != null && ($empId === auth.uid || $empId === root.child('app_users').child(auth.uid).child('employeeId').val() || auth.token.email === 'mohamed.mr4631@gmail.com' || (root.child('app_users').child(auth.uid).child('role').val() === 'admin' && root.child('app_users').child(auth.uid).child('isActive').val() !== false))"
+      }
     },
     "attendance_logs": {
       ".indexOn": ["timestamp", "employeeId"],
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     },
     "break_requests": {
       ".indexOn": ["requestedAt", "employeeId", "status"],
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     },
     "attendance_requests": {
       ".indexOn": ["requestedAt", "employeeId", "status"],
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     }
   }
 }

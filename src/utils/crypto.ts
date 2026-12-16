@@ -13,24 +13,6 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-function hexToBytes(hex: string): Uint8Array | null {
-  if (hex.length % 2 !== 0 || !/^[a-f0-9]+$/i.test(hex)) return null;
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i];
-  }
-  return diff === 0;
-}
-
 export function normalizeUsername(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
 }
@@ -39,66 +21,6 @@ export function generateSafeId(prefix: string): string {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
   return `${prefix}_${bytesToHex(bytes)}`;
-}
-
-const PBKDF2_ITERATIONS = 100000;
-
-export async function hashUserPassword(password: string): Promise<string> {
-  const salt = new Uint8Array(16);
-  crypto.getRandomValues(salt);
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(password),
-    'PBKDF2',
-    false,
-    ['deriveBits']
-  );
-  const derivedBits = await crypto.subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt,
-      iterations: PBKDF2_ITERATIONS,
-      hash: 'SHA-256',
-    },
-    keyMaterial,
-    256
-  );
-  return `pbkdf2$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(derivedBits))}`;
-}
-
-export async function verifyUserPassword(
-  password: string,
-  storedHash: string
-): Promise<boolean> {
-  const parts = storedHash.split('$');
-  if (parts.length !== 3 || parts[0] !== 'pbkdf2') return false;
-  const salt = hexToBytes(parts[1]);
-  const expected = hexToBytes(parts[2]);
-  if (!salt || !expected || salt.length !== 16 || expected.length !== 32) {
-    return false;
-  }
-  try {
-    const keyMaterial = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(password),
-      'PBKDF2',
-      false,
-      ['deriveBits']
-    );
-    const derivedBits = await crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: salt as unknown as BufferSource,
-        iterations: PBKDF2_ITERATIONS,
-        hash: 'SHA-256',
-      },
-      keyMaterial,
-      256
-    );
-    return timingSafeEqualBytes(new Uint8Array(derivedBits), expected);
-  } catch {
-    return false;
-  }
 }
 
 export async function hashEmployeePin(employeeId: string, pin: string): Promise<string> {

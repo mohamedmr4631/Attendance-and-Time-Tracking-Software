@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import {
   get,
   push,
@@ -34,7 +35,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { db, handleDatabaseError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  handleDatabaseError,
+  OperationType,
+  provisionFirebaseAuthUser,
+} from '../firebase';
 import {
   DEFAULT_HR_POLICY,
   SCHEMA_LIMITS,
@@ -58,6 +65,7 @@ import {
   getEmployeePolicy,
   toLocalDateInput,
 } from '../utils/attendanceMetrics';
+import { mapFirebaseAuthError } from '../utils/authErrors';
 import {
   exportLogsToCsv,
   exportPeriodDailyCsv,
@@ -70,7 +78,6 @@ import {
   generateSafeId,
   getActionLabelAr,
   hashEmployeePin,
-  hashUserPassword,
   normalizeUsername,
   type PeriodDailyRow,
   type PeriodDetailedRow,
@@ -79,7 +86,6 @@ import {
 import { getCurrentBranchLocation } from '../utils/location';
 import {
   mapRtdbRecord,
-  normalizeAppUser,
   normalizeAttendanceLog,
 } from '../utils/rtdbHelpers';
 import { useFirebaseAuth } from './FirebaseProvider';
@@ -112,11 +118,12 @@ export function AdminDashboard({
   logs,
   logsLoading,
 }: AdminDashboardProps) {
-  // حسابات الدخول المتزامنة لحظياً عبر Cloud Firestore (app_users)
+  // حسابات الدخول المتزامنة لحظياً عبر Firebase Auth + Realtime Database (app_users/{uid})
   const { accounts, accountsLoading } = useFirebaseAuth();
   const [newUsername, setNewUsername] = useState('');
+  const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newRole, setNewRole] = useState<UserRole>('user');
+  const [newRole, setNewRole] = useState<UserRole>('employee');
   const [newRoleTitle, setNewRoleTitle] = useState('');
   const [newUserBranchId, setNewUserBranchId] = useState('');
   const [newUserShiftId, setNewUserShiftId] = useState('');
@@ -125,8 +132,6 @@ export function AdminDashboard({
     ok: boolean;
     text: string;
   } | null>(null);
-  const [editingPassUserId, setEditingPassUserId] = useState<string | null>(null);
-  const [editingPassValue, setEditingPassValue] = useState('');
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
@@ -1203,6 +1208,7 @@ export function AdminDashboard({
       0,
       SCHEMA_LIMITS.USERNAME_MAX
     );
+    const cleanEmail = newEmail.trim().toLowerCase().slice(0, SCHEMA_LIMITS.EMAIL_MAX);
     const cleanRoleTitle = newRoleTitle.trim().slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX);
 
     if (cleanUsername.length < SCHEMA_LIMITS.USERNAME_MIN) {
@@ -1213,58 +1219,52 @@ export function AdminDashboard({
       return;
     }
 
+    if (!cleanEmail || !SCHEMA_LIMITS.EMAIL_PATTERN.test(cleanEmail)) {
+      setAccountFeedback({
+        ok: false,
+        text: 'يرجى إدخال بريد إلكتروني صحيح للحساب.',
+      });
+      return;
+    }
+
     if (
       newPassword.length < SCHEMA_LIMITS.PASSWORD_MIN ||
       newPassword.length > SCHEMA_LIMITS.PASSWORD_MAX
     ) {
       setAccountFeedback({
         ok: false,
-        text: `كلمة المرور يجب أن تكون بين ${SCHEMA_LIMITS.PASSWORD_MIN} و ${SCHEMA_LIMITS.PASSWORD_MAX} أحرف.`,
+        text: `كلمة المرور يجب أن تكون بين ${SCHEMA_LIMITS.PASSWORD_MIN} و ${SCHEMA_LIMITS.PASSWORD_MAX} أحرف (حسب متطلبات Firebase Auth).`,
       });
       return;
     }
 
-    const targetLower = cleanUsername.toLowerCase();
-    if (
-      accounts.some(
-        (u) => normalizeUsername(u.username).toLowerCase() === targetLower
-      )
-    ) {
+    if (accounts.some((u) => u.email.toLowerCase() === cleanEmail)) {
       setAccountFeedback({
         ok: false,
-        text: 'اسم المستخدم مسجل مسبقاً.',
+        text: 'هذا البريد الإلكتروني مسجّل بالفعل في النظام.',
       });
       return;
     }
 
     setCreatingAccount(true);
     try {
-      const existingSnap = await get(ref(db, 'app_users'));
-      if (existingSnap.exists()) {
-        const allUsers = mapRtdbRecord(existingSnap.val(), normalizeAppUser);
-        if (allUsers.some((u) => u.usernameLower === targetLower)) {
-          setAccountFeedback({
-            ok: false,
-            text: 'اسم المستخدم مسجل مسبقاً.',
-          });
-          return;
-        }
-      }
+      const { uid, email: createdEmail } = await provisionFirebaseAuthUser(
+        cleanEmail,
+        newPassword,
+        cleanUsername
+      );
 
       const now = Date.now();
-      const userId = generateSafeId('usr');
       const employeeId = generateSafeId('emp');
       const effectiveRoleTitle =
         cleanRoleTitle || (newRole === 'admin' ? 'مدير' : 'موظف');
-      const passwordHash = await hashUserPassword(newPassword);
 
-      await set(ref(db, `app_users/${userId}`), {
+      await set(ref(db, `app_users/${uid}`), {
+        email: createdEmail,
         username: cleanUsername,
-        usernameLower: targetLower,
         role: newRole,
         roleTitle: effectiveRoleTitle,
         employeeId,
-        passwordHash,
         isActive: true,
         createdAt: now,
         updatedAt: now,
@@ -1275,7 +1275,7 @@ export function AdminDashboard({
       const selectedShift =
         selectedBranch?.shifts.find((s) => s.id === newUserShiftId) ?? null;
 
-      if (newRole === 'user') {
+      if (newRole === 'employee') {
         const pinSeed = newPassword.slice(0, SCHEMA_LIMITS.PIN_MAX).padEnd(4, '0');
         const pinHash = await hashEmployeePin(employeeId, pinSeed);
 
@@ -1306,26 +1306,25 @@ export function AdminDashboard({
 
       setAccountFeedback({
         ok: true,
-        text: `تم إنشاء حساب "${cleanUsername}"${
-          selectedBranch && newRole === 'user'
+        text: `تم إنشاء حساب "${cleanUsername}" (${createdEmail}) بصلاحية ${
+          newRole === 'admin' ? 'مدير (admin)' : 'موظف (employee)'
+        }${
+          selectedBranch && newRole === 'employee'
             ? ` وتعيينه في "${selectedBranch.name}"`
             : ''
         } وحفظه لحظياً في قاعدة البيانات.`,
       });
 
       setNewUsername('');
+      setNewEmail('');
       setNewPassword('');
       setNewRoleTitle('');
       setNewUserBranchId('');
       setNewUserShiftId('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
       setAccountFeedback({
         ok: false,
-        text:
-          msg.includes('permission_denied') || msg.includes('Permission denied')
-            ? 'رفضت قواعد أمان Realtime Database إنشاء الحساب.'
-            : 'تعذر حفظ الحساب في Firebase Realtime Database. يرجى المحاولة مجدداً.',
+        text: mapFirebaseAuthError(err),
       });
     } finally {
       setCreatingAccount(false);
@@ -1573,34 +1572,132 @@ export function AdminDashboard({
     }
   };
 
-  const handleUpdateUserPassword = async (userId: string) => {
+  const handleSendPasswordReset = async (acc: SessionUser) => {
     setAccountFeedback(null);
-    if (
-      editingPassValue.length < SCHEMA_LIMITS.PASSWORD_MIN ||
-      editingPassValue.length > SCHEMA_LIMITS.PASSWORD_MAX
-    ) {
+    if (!acc.email) {
       setAccountFeedback({
         ok: false,
-        text: `كلمة المرور الجديدة يجب أن تكون بين ${SCHEMA_LIMITS.PASSWORD_MIN} و ${SCHEMA_LIMITS.PASSWORD_MAX} أحرف.`,
+        text: 'لا يوجد بريد إلكتروني مرتبط بهذا الحساب.',
       });
       return;
     }
 
-    setBusyUserId(userId);
+    setBusyUserId(acc.id);
     try {
-      const passwordHash = await hashUserPassword(editingPassValue);
-      await update(ref(db, `app_users/${userId}`), {
-        passwordHash,
+      await sendPasswordResetEmail(auth, acc.email);
+      setAccountFeedback({
+        ok: true,
+        text: `تم إرسال رابط إعادة تعيين كلمة المرور إلى ${acc.email}.`,
+      });
+    } catch (err) {
+      setAccountFeedback({
+        ok: false,
+        text: mapFirebaseAuthError(err),
+      });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleUpdateUserRole = async (acc: SessionUser, nextRole: UserRole) => {
+    setAccountFeedback(null);
+    if (acc.id === currentUser.id) {
+      setAccountFeedback({
+        ok: false,
+        text: 'لا يمكنك تغيير صلاحية حسابك المسجل حالياً.',
+      });
+      return;
+    }
+    if (acc.role === nextRole) return;
+
+    setBusyUserId(acc.id);
+    try {
+      const nextRoleTitle =
+        acc.roleTitle === 'مدير' || acc.roleTitle === 'مدير النظام' || acc.roleTitle === 'موظف'
+          ? nextRole === 'admin'
+            ? 'مدير'
+            : 'موظف'
+          : acc.roleTitle;
+
+      await update(ref(db, `app_users/${acc.id}`), {
+        role: nextRole,
+        roleTitle: nextRoleTitle,
         updatedAt: Date.now(),
       });
 
-      setEditingPassUserId(null);
-      setEditingPassValue('');
-      setAccountFeedback({ ok: true, text: 'تم تحديث كلمة المرور لحظياً بنجاح.' });
+      if (nextRole === 'employee') {
+        const empSnap = await get(ref(db, `employees/${acc.employeeId}`));
+        if (!empSnap.exists()) {
+          const defaultPinHash = await hashEmployeePin(acc.employeeId, '0000');
+          await set(ref(db, `employees/${acc.employeeId}`), {
+            name: acc.username.slice(0, SCHEMA_LIMITS.EMP_NAME_MAX),
+            roleTitle: nextRoleTitle.slice(0, SCHEMA_LIMITS.ROLE_TITLE_MAX),
+            pinHash: defaultPinHash,
+            deviceId: null,
+            branchId: null,
+            branchName: null,
+            shiftId: null,
+            shiftName: null,
+            shiftStart: null,
+            shiftEnd: null,
+            graceMinutes: null,
+            maxBreakMinutes: null,
+            targetDailyHours: null,
+            hourlyRate: null,
+            status: 'out' satisfies EmployeeStatus,
+            isActive: true,
+            totalBreakMs: 0,
+            lastCheckIn: null,
+            lastBreakStart: null,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      setAccountFeedback({
+        ok: true,
+        text: `تم تحديث دور "${acc.username}" إلى ${
+          nextRole === 'admin' ? 'مدير (admin)' : 'موظف (employee)'
+        } لحظياً.`,
+      });
     } catch {
       setAccountFeedback({
         ok: false,
-        text: 'تعذر تحديث كلمة المرور في Firebase Realtime Database.',
+        text: 'تعذر تحديث دور الحساب في Firebase Realtime Database.',
+      });
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleToggleAccountActive = async (acc: SessionUser) => {
+    setAccountFeedback(null);
+    if (acc.id === currentUser.id) {
+      setAccountFeedback({
+        ok: false,
+        text: 'لا يمكنك تعطيل حسابك المسجل حالياً.',
+      });
+      return;
+    }
+
+    setBusyUserId(acc.id);
+    try {
+      const nextActive = !acc.isActive;
+      await update(ref(db, `app_users/${acc.id}`), {
+        isActive: nextActive,
+        updatedAt: Date.now(),
+      });
+      setAccountFeedback({
+        ok: true,
+        text: nextActive
+          ? `تم تفعيل حساب "${acc.username}" بنجاح.`
+          : `تم تعطيل حساب "${acc.username}" وإغلاق جلسته لحظياً.`,
+      });
+    } catch {
+      setAccountFeedback({
+        ok: false,
+        text: 'تعذر تحديث حالة الحساب في Firebase Realtime Database.',
       });
     } finally {
       setBusyUserId(null);
@@ -2333,14 +2430,22 @@ export function AdminDashboard({
             type="text"
             value={newUsername}
             onChange={(e) => setNewUsername(e.target.value)}
-            placeholder="اسم المستخدم"
+            placeholder="الاسم الكامل للموظف أو المدير"
             className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
+          />
+          <input
+            type="email"
+            dir="ltr"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="البريد الإلكتروني (name@company.com)"
+            className="w-full text-left bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
           />
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="كلمة المرور"
+            placeholder="كلمة المرور (6 أحرف على الأقل)"
             className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs font-mono text-slate-900 dark:text-[#edeff2] placeholder:text-slate-400 dark:placeholder:text-[#edeff2]/35 focus:border-[#3b82f6] focus:outline-none"
           />
           <input
@@ -2353,10 +2458,11 @@ export function AdminDashboard({
           <select
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as UserRole)}
+            aria-label="دور الحساب"
             className="w-full bg-slate-50 dark:bg-[#1e1e24] border border-slate-200 dark:border-[#edeff2]/[0.08] rounded-[2px] px-2.5 py-2 text-xs text-slate-900 dark:text-[#edeff2] focus:border-[#3b82f6] focus:outline-none"
           >
-            <option value="user">موظف</option>
-            <option value="admin">مدير</option>
+            <option value="employee">موظف (employee)</option>
+            <option value="admin">مدير (admin)</option>
           </select>
           <select
             value={newUserBranchId}
@@ -2404,7 +2510,7 @@ export function AdminDashboard({
 
           {accountFeedback && (
             <div
-              className={`p-2 rounded-[2px] text-[11px] font-semibold ${
+              className={`p-2 rounded-[2px] text-[11px] font-semibold leading-relaxed ${
                 accountFeedback.ok
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-[#10b981]/10 dark:text-[#10b981] dark:border-[#10b981]/30'
                   : 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30'
@@ -2437,75 +2543,85 @@ export function AdminDashboard({
                         </span>
                         <span className="font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55 shrink-0">
                           {acc.role === 'admin' ? 'مدير' : 'موظف'}
+                          {!acc.isActive ? ' · معطّل' : ''}
                         </span>
                       </div>
+                      {acc.email && (
+                        <div
+                          dir="ltr"
+                          className="text-left font-mono text-[10px] text-slate-500 dark:text-[#edeff2]/55 truncate"
+                        >
+                          {acc.email}
+                        </div>
+                      )}
                       <div className="text-[10px] text-slate-500 dark:text-[#edeff2]/50 truncate">
                         {policy.branchName}
                         {policy.shiftName ? ` · ${policy.shiftName}` : ''}
                       </div>
-                      {editingPassUserId === acc.id ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="password"
-                            value={editingPassValue}
-                            onChange={(e) => setEditingPassValue(e.target.value)}
-                            placeholder="كلمة مرور جديدة"
-                            className="flex-1 min-w-0 bg-white dark:bg-[#16161a] border border-slate-300 dark:border-[#edeff2]/[0.12] rounded-[2px] px-2 py-1 text-[11px] font-mono text-slate-900 dark:text-[#edeff2]"
-                          />
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {acc.id !== currentUser.id && (
+                          <select
+                            value={acc.role}
+                            disabled={busyUserId === acc.id}
+                            aria-label={`دور ${acc.username}`}
+                            onChange={(e) =>
+                              void handleUpdateUserRole(
+                                acc,
+                                e.target.value as UserRole
+                              )
+                            }
+                            className="bg-white dark:bg-[#16161a] border border-slate-300 dark:border-[#edeff2]/[0.12] rounded-[2px] px-1.5 py-0.5 text-[10px] text-slate-700 dark:text-[#edeff2]/85 focus:border-[#3b82f6] focus:outline-none disabled:opacity-50"
+                          >
+                            <option value="employee">موظف</option>
+                            <option value="admin">مدير</option>
+                          </select>
+                        )}
+                        {acc.email && (
                           <button
                             type="button"
                             disabled={busyUserId === acc.id}
-                            onClick={() => void handleUpdateUserPassword(acc.id)}
-                            className="bg-[#3b82f6] text-white px-2 py-1 rounded-[2px] text-[10px] font-semibold"
-                          >
-                            حفظ
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPassUserId(null);
-                              setEditingPassValue('');
-                            }}
-                            className="bg-white dark:bg-[#16161a] border border-slate-200 dark:border-transparent text-slate-600 dark:text-[#edeff2]/70 px-2 py-1 rounded-[2px] text-[10px]"
-                          >
-                            إلغاء
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPassUserId(acc.id);
-                              setEditingPassValue('');
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 border border-slate-300 dark:border-[#edeff2]/[0.12] text-slate-600 dark:text-[#edeff2]/75 hover:text-[#2563eb] dark:hover:text-[#3b82f6] hover:border-[#2563eb] dark:hover:border-[#3b82f6] rounded-[2px] text-[10px]"
+                            onClick={() => void handleSendPasswordReset(acc)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 border border-slate-300 dark:border-[#edeff2]/[0.12] text-slate-600 dark:text-[#edeff2]/75 hover:text-[#2563eb] dark:hover:text-[#3b82f6] hover:border-[#2563eb] dark:hover:border-[#3b82f6] rounded-[2px] text-[10px] disabled:opacity-50"
                           >
                             <KeyRound className="w-3 h-3" />
-                            <span>كلمة المرور</span>
+                            <span>إعادة تعيين كلمة المرور</span>
                           </button>
-                          {acc.id !== currentUser.id &&
-                            (confirmDeleteUserId === acc.id ? (
-                              <button
-                                type="button"
-                                disabled={busyUserId === acc.id}
-                                onClick={() => void handleDeleteUserAccount(acc.id)}
-                                className="bg-red-600 text-white px-2 py-0.5 rounded-[2px] text-[10px] font-semibold"
-                              >
-                                تأكيد
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteUserId(acc.id)}
-                                aria-label={`حذف ${acc.username}`}
-                                className="p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15 rounded-[2px]"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            ))}
-                        </div>
-                      )}
+                        )}
+                        {acc.id !== currentUser.id && (
+                          <button
+                            type="button"
+                            disabled={busyUserId === acc.id}
+                            onClick={() => void handleToggleAccountActive(acc)}
+                            className={`px-2 py-0.5 border rounded-[2px] text-[10px] disabled:opacity-50 ${
+                              acc.isActive
+                                ? 'border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/10'
+                                : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-[#10b981]/30 dark:text-[#10b981] dark:hover:bg-[#10b981]/10'
+                            }`}
+                          >
+                            {acc.isActive ? 'تعطيل' : 'تفعيل'}
+                          </button>
+                        )}
+                        {acc.id !== currentUser.id &&
+                          (confirmDeleteUserId === acc.id ? (
+                            <button
+                              type="button"
+                              disabled={busyUserId === acc.id}
+                              onClick={() => void handleDeleteUserAccount(acc.id)}
+                              className="bg-red-600 text-white px-2 py-0.5 rounded-[2px] text-[10px] font-semibold"
+                            >
+                              تأكيد
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteUserId(acc.id)}
+                              aria-label={`حذف ${acc.username}`}
+                              className="p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15 rounded-[2px]"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          ))}
+                      </div>
                     </div>
                   );
                 })}

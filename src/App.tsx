@@ -218,24 +218,58 @@ function AttendanceWorkspace() {
     return () => unsub();
   }, [user]);
 
-  // Real-time employees directory listener (onValue)
+  // Real-time employees directory listener (admin sees all; employee sees only own record)
   useEffect(() => {
     if (!user) return;
     setEmployeesLoading(true);
 
-    const empRef = ref(db, 'employees');
+    if (isAdmin) {
+      const empRef = ref(db, 'employees');
+      const unsub = onValue(
+        empRef,
+        (snapshot) => {
+          const all = mapRtdbRecord(snapshot.val(), normalizeEmployee);
+          setEmployees(all);
+          setEmployeesLoading(false);
+        },
+        (err) => {
+          setEmployeesLoading(false);
+          try {
+            handleDatabaseError(err, OperationType.LIST, 'employees');
+          } catch (wrapped) {
+            setAsyncError(
+              wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+            );
+          }
+        }
+      );
+
+      return () => unsub();
+    }
+
+    const ownEmpRef = ref(db, `employees/${user.employeeId}`);
     const unsub = onValue(
-      empRef,
+      ownEmpRef,
       (snapshot) => {
-        const all = mapRtdbRecord(snapshot.val(), normalizeEmployee);
-        const list = isAdmin ? all : all.filter((e) => e.isActive);
-        setEmployees(list);
+        if (snapshot.exists() && typeof snapshot.val() === 'object') {
+          const own = normalizeEmployee(
+            user.employeeId,
+            snapshot.val() as Record<string, unknown>
+          );
+          setEmployees(own.isActive ? [own] : []);
+        } else {
+          setEmployees([]);
+        }
         setEmployeesLoading(false);
       },
       (err) => {
         setEmployeesLoading(false);
         try {
-          handleDatabaseError(err, OperationType.LIST, 'employees');
+          handleDatabaseError(
+            err,
+            OperationType.GET,
+            `employees/${user.employeeId}`
+          );
         } catch (wrapped) {
           setAsyncError(
             wrapped instanceof Error ? wrapped : new Error(String(wrapped))

@@ -1,11 +1,16 @@
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
-import { initializeApp, type FirebaseOptions } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { deleteApp, initializeApp, type FirebaseOptions } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import { get, getDatabase, ref } from 'firebase/database';
 
 const env = import.meta.env;
 
-const firebaseConfig: FirebaseOptions = {
+export const firebaseConfig: FirebaseOptions = {
   apiKey:
     env.VITE_FIREBASE_API_KEY || 'AIzaSyA78hyJ9JEryRq93swjDHD74lPpaQ6SgiA',
   authDomain:
@@ -24,10 +29,8 @@ const firebaseConfig: FirebaseOptions = {
 };
 
 export const app = initializeApp(firebaseConfig);
-export const db = getDatabase(app);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const db = getDatabase(app);
 
 export let analytics: Analytics | null = null;
 if (typeof window !== 'undefined') {
@@ -40,6 +43,44 @@ if (typeof window !== 'undefined') {
     .catch(() => {
       // Ignore analytics initialization failures in restricted environments
     });
+}
+
+/**
+ * Provisions a new Email/Password user in Firebase Authentication using an
+ * isolated secondary Firebase App instance so the currently signed-in admin's
+ * primary Firebase Auth session is never interrupted.
+ */
+export async function provisionFirebaseAuthUser(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<{ uid: string; email: string }> {
+  const secondaryName = `provision_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      email.trim().toLowerCase(),
+      password
+    );
+    if (displayName.trim()) {
+      await updateProfile(cred.user, {
+        displayName: displayName.trim(),
+      }).catch(() => {
+        // Non-fatal if displayName update fails
+      });
+    }
+    const uid = cred.user.uid;
+    const normalizedEmail = (cred.user.email || email).trim().toLowerCase();
+    await signOut(secondaryAuth).catch(() => {});
+    return { uid, email: normalizedEmail };
+  } finally {
+    await deleteApp(secondaryApp).catch(() => {});
+  }
 }
 
 export enum OperationType {
